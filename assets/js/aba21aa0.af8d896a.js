@@ -1,0 +1,1 @@
+"use strict";(Array.isArray(globalThis.webpackChunkneige_mobs_docs)?globalThis.webpackChunkneige_mobs_docs:globalThis.webpackChunkneige_mobs_docs=[]).push([[742],{7093(s){s.exports=JSON.parse('{"name":"docusaurus-plugin-content-docs","id":"default"}')}}]);

@@ -1,0 +1,1 @@
+(Array.isArray(globalThis.webpackChunkneige_mobs_docs)?globalThis.webpackChunkneige_mobs_docs:globalThis.webpackChunkneige_mobs_docs=[]).push([[741],{5741(){}}]);

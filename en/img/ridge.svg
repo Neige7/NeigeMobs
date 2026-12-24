@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 480" fill="none">
+  <defs>
+    <radialGradient id="sky" cx=".61" cy=".39" r=".62">
+      <stop stop-color="#4c9fab"/><stop offset=".69" stop-color="#184559"/><stop offset="1" stop-color="#102f41"/>
+    </radialGradient>
+    <linearGradient id="fade">
+      <stop stop-color="#102f41"/><stop offset=".38" stop-color="#102f41" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="light" x2="0" y2="1">
+      <stop stop-color="#fff9da"/><stop offset="1" stop-color="#98deda"/>
+    </linearGradient>
+    <path id="pine" d="m0 0-13 34 7-3-15 31 12-5-20 34 25-6v12h8V85l25 6L9 57l12 5L6 31l7 3z"/>
+    <path id="star" d="m0-8 1.5 6.5L8 0 1.5 1.5 0 8l-1.5-6.5L-8 0l6.5-1.5z"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h840v480H0z"/>
+  <circle cx="497" cy="194" r="144" stroke="#8fd6da" stroke-opacity=".3"/>
+  <circle cx="497" cy="194" r="128" fill="url(#light)"/>
+  <g fill="#b7f3f3">
+    <use href="#star" x="279" y="108"/><use href="#star" x="665" y="67"/>
+    <use href="#star" x="708" y="158"/><use href="#star" x="391" y="49"/>
+    <circle cx="217" cy="58" r="1.8"/><circle cx="318" cy="38" r="1.2"/>
+    <circle cx="313" cy="179" r="1.8"/><circle cx="329" cy="87" r="1.5"/>
+    <circle cx="175" cy="158" r="1.2"/><circle cx="565" cy="35" r="1.7"/>
+    <circle cx="607" cy="90" r="1.2"/><circle cx="760" cy="99" r="1.6"/>
+    <circle cx="796" cy="32" r="1.8"/><circle cx="654" cy="181" r="1.2"/>
+    <circle cx="223" cy="199" r="2.1"/><circle cx="688" cy="116" r="1.7"/>
+  </g>
+  <path fill="#579ca8" d="m0 300 169-74 33 8 77-64 75 76 52-31 80 75 97-71 40 26 86-65 29 20 54-58 48 40v298H0z"/>
+  <path fill="#9bcdd0" d="m214 224 65-54 38 40-33-17 2 17-15-12-15 13 3-13zm445-6 50-38 29 20 54-58 48 40v22l-42-33-7 16-10-8-31 31-10-3-18 7-12-16z"/>
+  <path fill="#2c7083" d="m0 303 204-30 70 20 69-48 57 38 31-18 96 43 56-30 57-11 96-61 104 80v194H0z"/>
+  <path fill="#20576b" d="M0 318q161-70 332-3t508-68v233H0z"/>
+  <g fill="#20576b">
+    <use href="#pine" x="225" y="226"/><use href="#pine" x="292" y="250"/>
+    <use href="#pine" x="735" y="203"/><use href="#pine" x="683" y="243"/>
+    <use href="#pine" x="631" y="258"/>
+  </g>
+  <path fill="#173e51" d="m0 362 168-42 181 60 92 23 212-40 187-73v190H0z"/>
+  <g fill="#173e51">
+    <use href="#pine" transform="translate(810 113) scale(2.4)"/>
+    <use href="#pine" transform="translate(752 182) scale(1.75)"/>
+    <use href="#pine" transform="translate(705 236) scale(1.45)"/>
+    <use href="#pine" transform="translate(213 245) scale(1.35)"/>
+    <use href="#pine" transform="translate(273 263) scale(1.16)"/>
+    <use href="#pine" transform="translate(328 303) scale(.82)"/>
+  </g>
+  <!-- Snow shelf -->
+  <path fill="#0c2435" d="m115 480 153-67 47-9 57-32 147-8 97 12 45 36 179 28v40z"/>
+  <path fill="#27566b" d="m315 404 57-32 115 12-55 21-30 54 4-46-100 44zm174-14 33-16 93 8 43 43-62-24-43 42-3-35z"/>
+  <path fill="#96cdd4" d="m289 411 77-44 58-6h160l42 20-42-3-55 14-43-6-67 18 5-12-47 1z"/>
+  <path fill="#e0f4ef" d="m338 389 39-24 108-8 68 2 52 16-58 4-73-5-68 13 9-9z"/>
+  <path fill="#4e92a5" d="m383 376 93-15 96 3 17 11-84 8z"/>
+  <!-- Tail and back leg -->
+  <path fill="#477e95" d="M537 305q77-6 95 30t69 21q-33 50-111 30l-51-24z"/>
+  <path fill="#8bc2ce" d="M540 302q57-11 91 26 29 32 70 28l-34 16-43-9 8 14-50-20z"/>
+  <path fill="#d6ebec" d="m619 347 50 10-15-8 47 7-34 16-40 9 13-14z"/>
+  <path fill="#46798e" d="m420 264 61 22-23 62-12 18h-49l7-15 19-6 4-33z"/>
+  <!-- Body -->
+  <path fill="#aed5dc" d="m406 186 88-31 61 81 27 49 8 53-16 31-85-4-21-62-36-11-29-51 10 1-12-27z"/>
+  <path fill="#73abbf" d="m490 161 63 72 9 26-49-31 36 38-37 4-33-37z"/>
+  <path fill="#659ab0" d="m489 358-12-53 29-56 46 18 33 27 8 45-18 30-72 1z"/>
+  <path fill="#97c4d1" d="m493 295 16-29 44 12 20 38-3 36-18 9-40-4 14-15-27-2z"/>
+  <path fill="#d9eff1" d="m466 370 14-20 36 1 14-26-4 27 13 8-20 12z"/>
+  <path fill="#f4faf0" d="m417 207 55 8-10 31 16 10-6 37 4 66-12 13h-45l5-10 17-8-4-64-22-19 8-4-22-30 9 1-10-35z"/>
+  <path fill="#acd6e0" d="m441 351-4-61-19-17 20 5 14 47 12 33-21-1-7 14h-16l5-9z"/>
+  <!-- Ears, face and ruff -->
+  <path fill="#77acbc" d="m408 142-6-54 36 31z"/>
+  <path fill="#e5f6f1" d="m435 115 44-41-4 61 18 17 21 30-16-3 13 21-32 14-40 12-27-18-31-9-22-26 42-15 10-26z"/>
+  <path fill="#90c0cc" d="m438 134 41-60-4 61 12 13 6 19-26-13-11-15-10 10z"/>
+  <path fill="#28586e" d="m449 132 22-42-4 37-10-3z"/>
+  <path fill="#73a8b7" d="m401 158 10-26 28-15-7 23-17 13 18 11-14 16-12-18-26 8z"/>
+  <path fill="#f8fff6" d="m365 176 42-14 17 23 39-25-12 20 24 1-21 17-25 12-24-9-24-4z"/>
+  <path fill="#102f41" d="m358 173 19-5-5 13-7 2zm47-20 20-9-9 13z"/>
+  <path fill="#ffbd5a" d="m409 153 9-4-3 6z"/>
+  <path stroke="#295368" stroke-width="3" stroke-linecap="round" d="m375 191 18-1 10-6"/>
+  <!-- Amber scarf -->
+  <path fill="#d66c3c" d="m468 212 42-14 64 8 41-18-22 26 32 2-49 18-69-18-30 15z"/>
+  <path fill="#ffb752" d="m469 208 48-15 50 10 48-15-29 21-17 4-54-11-33 18z"/>
+  <path fill="#eb8b3d" d="m404 202 41 9 53-20 8 19-56 26-46-18z"/>
+  <path fill="#ffcf6a" d="m404 202 42 8 52-19-4 10-45 20-43-10z"/>
+  <path fill="#ffcb58" stroke="#774334" stroke-width="3" d="m445 219 12 15-12 16-12-16z"/>
+  <path fill="#fff5c9" d="m445 226 6 8-6 8-6-8z"/>
+  <g fill="#0c2435">
+    <use href="#pine" transform="translate(839 241) scale(2.9)"/>
+    <use href="#pine" transform="translate(759 321) scale(1.77)"/>
+    <use href="#pine" transform="translate(722 361) scale(1.16)"/>
+    <use href="#pine" transform="translate(249 355) scale(1.4)"/>
+    <use href="#pine" transform="translate(189 377) scale(1.2)"/>
+  </g>
+  <path fill="url(#fade)" d="M0 0h840v480H0z"/>
+</svg>

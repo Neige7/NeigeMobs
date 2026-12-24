@@ -1,0 +1,41 @@
+---
+name: neige-mobs
+description: 配置、开发和排查 NeigeMobs 怪物、AI、BOSS、技能、JS、刷新、掉落、可选客户端和附属 API。Use for NeigeMobs YAML, combat and scripting, server add-ons, source checks and bilingual guides on Paper/Folia 26.3 or Paper 1.20.1.
+---
+
+# NeigeMobs
+
+## English
+
+Use the user's language. For an English request, follow the relevant manual links here and open only the matching source map. The maps contain Chinese notes and searchable Java symbols. Keep YAML keys, namespaced IDs and commands unchanged.
+
+| Task and source map | English manual |
+| --- | --- |
+| [Install, upgrade, clients and add-ons](references/runtime.md) | [Setup](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/getting-started.md) · [Platforms](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/compatibility-1201.md) · [Client effects](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/client-effects.md) · [API](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/server-api.md) · [Upgrades](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/upgrading.md) |
+| [Species, attributes, levels, AI and bosses](references/mobs.md) | [First mob](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/first-mob.md) · [Species](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/mob-types.md) · [Stats](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/attributes-and-levels.md) · [AI](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/ai-goals.md) · [Bosses](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/bosses.md) |
+| [Skills, events, targeting and damage](references/combat.md) | [Skills](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/skill-system.md) · [Combat](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/combat-events.md) · [Conditions and targets](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/conditions-and-targets.md) |
+| [JavaScript, inputs and variable lifetime](references/scripting.md) | [Scripts](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/javascript.md) · [Variables](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/state-and-variables.md) · [Recipes](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/recipes.md) |
+| [Spawners, equipment and drops](references/world.md) | [Spawning](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/spawning.md) · [Loot](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/loot.md) |
+| [Build, check and diagnose](references/verify.md) | [Sources](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/source-guide.md) · [Troubleshooting](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/troubleshooting.md) |
+
+Confirm the Minecraft version and backend before choosing an example. Resolve `server-plugin:definition.DefinitionStore#preview` under `pers.neige.mobs` in this checkout. Check the corresponding loader, node contract and caller before changing behavior. Prefer declarative bindings and small API scripts for custom branches. Keep combat on the server and make visuals optional. If only a release is available, use its manual and flag any unverified source details.
+
+Return file paths, an explicit replacement or insertion point, and checks for both activation and rejection. Distinguish static validation from a live run. To check this skill in a checkout, run `python -B .agents/skills/neige-mobs/scripts/check_sources.py` from the project root.
+
+## 中文
+
+根据用户要改的行为选择一页。先确认游戏版本、服务端平台、现有定义 ID 和实际加载的依赖。仅有安装包时按同版手册操作，标注无法从源码核实的细节。
+
+| 任务 | 源码入口 |
+| --- | --- |
+| 安装、升级、可选客户端、附属接口 | [runtime](references/runtime.md) |
+| 物种、属性、等级、AI 与主从首领 | [mobs](references/mobs.md) |
+| 技能绑定、事件结算与选取目标 | [combat](references/combat.md) |
+| JS、输入与变量持久化 | [scripting](references/scripting.md) |
+| 刷新、装备与掉落 | [world](references/world.md) |
+| 构建、检查、定位错误和维护手册 | [verify](references/verify.md) |
+
+1. 在检出的 NeigeMobs 根目录查 `gradle.properties`、对应模块和 `server-plugin/src/main/resources/`。符号 `模块:包.类#成员` 相对 `pers.neige.mobs`。例如 `server-plugin:definition.DefinitionStore#preview` 指向 `server-plugin/src/main/java/pers/neige/mobs/definition/DefinitionStore.java` 的 `preview`。平台差异看 `server-plugin/src/modern/java` 与 `server-1201/src/main/java`。
+2. 配置时先用 `/neigemobs describe` 确认节点类别、参数和事件。保留现有 ID，用明确的 YAML 组织触发器、选择器、输入和独立技能，复杂判断交给默认权限 JS。NeigeItems 负责物品，NeigeEngine 提供可选表现，战斗结算由服务端决定。
+3. 给出文件路径、插入位置或完整替换文件。字段使用 kebab-case，配置项逐项附单行中文注释。先检查再重载，写清触发方式、不应触发的反例及还原办法。确认实际效果时分开说明静态检查、预演和隔离服实测的结果。
+4. 更新本技能后从仓库根执行 `python -B .agents/skills/neige-mobs/scripts/check_sources.py`，核对源码引用、手册、配置目录和示例。

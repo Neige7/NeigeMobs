@@ -1,0 +1,60 @@
+// 两个服务端使用同一套插件入口与依赖检查，平台库按版本分开。
+def legacy = project.name == 'server-1201'
+def mc = legacy ? '1.20.1' : minecraft_version
+def paper = legacy ? new File(rootProject.legacy_root, 'paper') : new File(rootProject.modern_root, 'paper-resource-server')
+def serverJar = new File(paper, "versions/${mc}/paper-${mc}.jar")
+def items = 'pers.neige.neigeitems:NeigeItems:1.22.2'
+// 编译、单测和离线工具使用与 NeigeItems 正式包一致的重定位类，实服由 NeigeItems 提供。
+def nashorn = rootProject.file('libs/relocated-nashorn-15.4.jar')
+def storage = rootProject.file('libs/MySQLSaferModified-1.2.7.jar')
+def engine = new File(paper, 'plugins/NeigeEngine.jar')
+apply from: rootProject.file('gradle/mob-types.gradle')
+
+repositories {
+    maven {
+        url = 'https://r.irepo.space/maven/'
+        content { includeGroup 'pers.neige.neigeitems' }
+    }
+}
+
+dependencies {
+    compileOnly items
+    compileOnly files(serverJar, nashorn, storage, engine)
+    compileOnly fileTree(dir: new File(paper, 'libraries'), include: '**/*.jar')
+    testImplementation items
+    testImplementation files(nashorn, storage)
+    testImplementation fileTree(dir: new File(paper, 'libraries'),
+            includes: ['io/papermc/paper/paper-api/**/*.jar', 'net/kyori/**/*.jar'])
+    testImplementation fileTree(dir: new File(paper, 'libraries'),
+            includes: ['org/yaml/snakeyaml/**/*.jar', 'com/google/code/gson/gson/**/*.jar', 'org/ow2/asm/**/*.jar',
+                       'com/google/guava/**/*.jar', 'org/xerial/sqlite-jdbc/**/*.jar', 'org/slf4j/slf4j-api/**/*.jar'])
+}
+
+if (legacy) sourceSets.test.java.srcDir rootProject.file('server-plugin/src/test/java')
+tasks.named('test') { systemProperty 'neigemobs.version', project.version }
+
+tasks.register('mobTool', JavaExec) {
+    group = 'verification'
+    mainClass = 'pers.neige.mobs.definition.MobTool'
+    classpath = sourceSets.main.output + sourceSets.main.compileClasspath
+    workingDir = rootProject.projectDir
+    systemProperty 'neigemobs.platform', mc
+    standardInput = System.in
+}
+
+tasks.named('compileJava') {
+    doFirst {
+        [serverJar, nashorn, storage, engine].each { lib ->
+            if (!lib.isFile()) throw new GradleException("缺少编译依赖 ${lib}，请检查 -Pplatform_root。")
+        }
+    }
+}
+
+processResources {
+    def props = [name: rootProject.name, version: project.version, api: legacy ? '1.20' : minecraft_version,
+                 folia: !legacy, main: "${project.group}.NeigeMobsPlugin".toString()]
+    inputs.properties(props)
+    filesMatching('plugin.yml') { expand(props) }
+}
+
+jar { archiveBaseName = "NeigeMobs-paper-${mc}" }

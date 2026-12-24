@@ -1,0 +1,37 @@
+    private static final class @CLASS@ extends net.minecraft.world.entity.@PARENT@ implements NeigeMob {
+        @Getter private final @NonNull MobInstance instance;
+
+        private @CLASS@(@NonNull WorldServer world, @NonNull String type, @Nullable MobSnapshot saved) {
+            super(EntityTypes.@FIELD@, world);
+            val mob = (org.bukkit.entity.Mob) getBukkitEntity();
+            instance = new MobInstance(mob, saved == null ? new MobSnapshot(mob.getUniqueId(), type, 1) : saved);
+        }
+
+        @Override
+        public void l() {
+            instance.beforeTick();
+            super.l();
+        }
+
+        @Override
+        public void b(@NonNull net.minecraft.nbt.NBTTagCompound output) {
+            super.b(output);
+            instance.getVariables().save();
+        }
+
+        @Override
+        public boolean a(@NonNull DamageSource source, float amount) {
+            val attacker = source.d();
+            return instance.damage(attacker == null ? null : attacker.ct(),
+                    () -> super.a(source, amount));
+        }
+        @Override
+        public boolean setTarget(@Nullable net.minecraft.world.entity.EntityLiving target,
+                                 org.bukkit.event.entity.EntityTargetEvent.@Nullable TargetReason reason, boolean fireEvent) {
+            boolean changed = super.setTarget(target, reason, fireEvent);
+            if (changed && instance != null) MobEvents.targetChanged(instance.getMob());
+            return changed;
+        }
+
+@SUN@
+    }

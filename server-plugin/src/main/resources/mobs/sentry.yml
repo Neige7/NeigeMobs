@@ -1,0 +1,26 @@
+# 用 /neigemobs spawn ruins:sentry 在脚下召唤一只哨狼。
+ruins:sentry:
+  # 继承原版狼的行为。
+  type: wolf
+  # 初始属性和奖励。
+  params:
+    # 最大生命为四十点。
+    max-health: 40
+    # 仅在死亡确认后抽取一次。
+    drops:
+      # 引用可与其他怪物共用的掉落表。
+      - type: table
+        # 奖励参数。
+        params:
+          # 对应 drop-tables/sentry.yml 中的编号。
+          table: ruins:supplies
+  # 绑定独立技能。
+  skills:
+    # 实际受伤后检查血线。
+    - trigger: hurt
+      # 调用下方指定的技能。
+      type: cast
+      # 调用参数。
+      params:
+        # 对应 skills/last-stand.yml 中的编号。
+        skill: ruins:last-stand

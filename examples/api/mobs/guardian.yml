@@ -1,0 +1,55 @@
+# 使用四类 JS 节点复现默认守卫的半血反击。
+ruins:guardian:
+  # 继承原版僵尸。
+  type: zombie
+  # 绑定受伤技能。
+  skills:
+    # 有效扣血后执行。
+    - trigger: hurt
+      # 按顺序改变阶段并反击。
+      type: sequence
+      # 半血首次下穿。
+      conditions:
+        # 返回布尔值。
+        - type: js
+          # 使用默认权限。
+          params:
+            # 首次降到半血时为真。
+            content: |-
+              (function() {
+                const limit = ctx.maxHealth / 2;
+                return ctx.phase === 1 && ctx.healthBefore > limit && ctx.healthAfter <= limit;
+              })()
+      # 转阶段并反击。
+      actions:
+        # 提交动作，不直接访问实体。
+        - type: js
+          # 脚本参数。
+          params:
+            # 写入第二阶段。
+            content: |-
+              (function() {
+                ctx.setPhase(2);
+              })()
+        # 伤害通过原生结算。
+        - type: damage
+          # 伤害参数。
+          params:
+            # 反击八点。
+            amount: 8
+          # 选择仇恨最高的实体。
+          selector:
+            # 通过上下文取候选。
+            type: js
+            # 脚本参数。
+            params:
+              # 返回实体编号数组，重复编号只取一次。
+              content: "[ctx.highestThreat, ctx.highestThreat]"
+          # 脚本过滤器逐实体判断。
+          filters:
+            # 返回布尔值。
+            - type: js
+              # 脚本参数。
+              params:
+                # 排除自身。
+                content: "ctx.target !== ctx.caster"

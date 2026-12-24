@@ -1,0 +1,10 @@
+.gradle/
+build/
+out/
+.idea/
+*.iml
+/platforms/
+/libs/*
+!/libs/MySQLSaferModified-1.2.7.jar
+!/libs/relocated-nashorn-15.4.jar
+*.log

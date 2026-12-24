@@ -1,0 +1,34 @@
+# 单次实体加载期间的计数，卸载后清零。
+ruins:attempts:
+  # 数值类型。
+  type: number
+  # 变量定义。
+  params:
+    # 每只怪物独立保存。
+    scope: mob
+    # 当前实体实例有效。
+    lifetime: instance
+    # 尚未写入时的计算起点。
+    default: 0
+# 跨区块卸载计时，重启或到期即失效。
+ruins:cooldown:
+  # 数值类型。
+  type: number
+  # 变量定义。
+  params:
+    # 每只怪物独立保存。
+    scope: mob
+    # 在本次服务器运行期间保留。
+    lifetime: session
+    # 从最近一次赋值开始计时。
+    ttl: 30s
+# 守卫的持久计数，随世界存档保存。
+ruins:count:
+  # 数值类型。
+  type: number
+  # 变量定义。
+  params:
+    # 每只怪物独立保存。
+    scope: mob
+    # 可以跨服务器重启恢复。
+    lifetime: persistent

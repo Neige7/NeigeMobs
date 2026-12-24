@@ -1,0 +1,58 @@
+# 沿城墙巡逻的卫兵。
+ruins:scout:
+  # 原版物种。
+  type: zombie
+  # 实体参数。
+  params:
+    # 地形代价。
+    path-costs:
+      # 不走水路。
+      water: -1
+      # 避免靠近火源。
+      near-fire: 16
+    # 导航设置。
+    options:
+      # 可通过已开的门。
+      can-pass-doors: true
+  # 行为方案。
+  ai:
+    # 替换原版目标。
+    type: replace
+    # 并行选敌和移动。
+    goals:
+      # 从仇恨表选敌。
+      - type: highest-threat
+        # 选择参数。
+        params:
+          # 新敌人仇恨须超过当前的 110%。
+          switch-ratio: 1.1
+      # 受击后追击。
+      - type: chase
+        # 追击参数。
+        params:
+          # 抢占巡逻。
+          priority: 1
+          # 进入近战距离后停步。
+          stop-distance: 1.5
+      # 近战反击。
+      - type: melee
+      # 脱战后继续巡逻。
+      - type: patrol
+        # 巡逻参数。
+        params:
+          # 可改为附属注册的寻路器。
+          navigator: vanilla
+          # 当前世界的绝对坐标，按地图调整。
+          points:
+            # 第一站横坐标。
+            - x: 12.5
+              # 高度。
+              y: 65
+              # 纵坐标。
+              z: 8.5
+            # 第二站横坐标。
+            - x: 4.5
+              # 高度。
+              y: 65
+              # 纵坐标。
+              z: 8.5

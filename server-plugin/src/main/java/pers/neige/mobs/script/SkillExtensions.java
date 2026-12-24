@@ -1,0 +1,109 @@
+package pers.neige.mobs.script;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import lombok.Getter;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
+import lombok.experimental.UtilityClass;
+import lombok.val;
+import org.jetbrains.annotations.Nullable;
+import pers.neige.mobs.definition.DefinitionSet.Rule;
+
+/** 附属在启用时注册，关闭时释放注册句柄。预演必须由附属显式声明支持。 */
+@UtilityClass
+public class SkillExtensions {
+    private static final @NonNull Map<String, Entry> ENTRIES = new ConcurrentHashMap<>();
+    private record Entry(@NonNull Object owner, @NonNull String description, boolean preview, @NonNull Handler handler) {}
+
+    @FunctionalInterface
+    public interface Handler {
+        void run(@NonNull Context context);
+    }
+
+    @RequiredArgsConstructor
+    public static final class Context {
+        @Getter private final @NonNull JsonObject input;
+        @Getter private final @Nullable String argument;
+        @Getter private final boolean preview;
+        private final @NonNull JsonObject response = new JsonObject();
+        private final @NonNull JsonArray actions = new JsonArray();
+
+        public void test(boolean result) {
+            response.addProperty("result", result);
+        }
+
+        public void select(@NonNull List<UUID> targets) {
+            if (targets.size() > 128) throw new IllegalArgumentException("TARGET_LIMIT");
+            val result = new JsonArray();
+            for (val id : targets) result.add(id.toString());
+            response.add("result", result);
+        }
+
+        public void position(double x, double y, double z) {
+            val result = new JsonArray();
+            result.add(x);
+            result.add(y);
+            result.add(z);
+            response.add("result", result);
+        }
+
+        public void submit(@NonNull String name, @Nullable String target, @Nullable Number value) {
+            if (actions.size() >= 64) throw new IllegalArgumentException("ACTION_LIMIT");
+            val row = new JsonArray();
+            row.add(name);
+            row.add(target);
+            row.add(value);
+            actions.add(row);
+        }
+    }
+
+    public static @NonNull AutoCloseable register(@NonNull Object owner, @NonNull String category, @NonNull String id,
+                                                   @NonNull String description, boolean preview, @NonNull Handler handler) {
+        if (!List.of("action", "selector", "condition", "filter").contains(category)
+                || !id.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) throw new IllegalArgumentException("EXTENSION_ID");
+        val key = category + "/" + id;
+        val entry = new Entry(owner, description, preview, handler);
+        if (ENTRIES.putIfAbsent(key, entry) != null) throw new IllegalArgumentException("DUPLICATE_EXTENSION " + key);
+        return () -> ENTRIES.computeIfPresent(key, (k, old) -> old == entry ? null : old);
+    }
+
+    public static void release(@NonNull Object owner) {
+        ENTRIES.entrySet().removeIf(entry -> entry.getValue().owner == owner);
+    }
+
+    public static boolean contains(@NonNull String category, @NonNull String id) {
+        return ENTRIES.containsKey(category + "/" + id);
+    }
+
+    public static @NonNull JsonArray describe() {
+        val list = new JsonArray();
+        ENTRIES.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> {
+            val row = new JsonObject();
+            row.addProperty("key", entry.getKey());
+            row.addProperty("description", entry.getValue().description);
+            row.addProperty("preview", entry.getValue().preview);
+            list.add(row);
+        });
+        return list;
+    }
+
+    static @NonNull JsonObject execute(@NonNull Rule node, @NonNull JsonObject input, boolean preview) {
+        val key = node.text("category") + "/" + node.text("id");
+        val entry = ENTRIES.get(key);
+        if (entry == null || preview && !entry.preview) {
+            throw new UnsupportedOperationException("UNVERIFIED_EXTENSION " + key + " " + node.getSource());
+        }
+        val context = new Context(input.deepCopy(), (String) node.getParams().get("argument"), preview);
+        entry.handler.run(context);
+        if (ENTRIES.get(key) != entry) throw new IllegalStateException("STALE_EXTENSION " + key);
+        val response = context.response;
+        response.addProperty("type", response.has("result") ? "value" : "undefined");
+        response.add("actions", context.actions);
+        return response;
+    }
+}

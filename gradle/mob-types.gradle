@@ -1,0 +1,74 @@
+// 每行依次为配置类型、相对 NMS 类名、EntityTypes 字段。服务端升级时由 javac 校验构造器和覆盖点。
+def legacy = project.name == 'server-1201'
+def platform = legacy ? 'src/main' : 'src/modern'
+def mapping = file(platform + '/mob-types.txt')
+def attributes = file(platform + '/attributes.txt')
+def template = file(platform + '/mob.java.template')
+def output = layout.buildDirectory.dir('generated/sources/mobs')
+def generate = tasks.register('generateMobTypes') {
+    inputs.files(mapping, template, attributes)
+    outputs.dir(output)
+    doLast {
+        def pkg = new File(output.get().asFile, 'pers/neige/mobs/entity')
+        pkg.mkdirs()
+        def types = mapping.readLines('UTF-8').findAll { !it.isBlank() }.collect { it.tokenize() }
+        def source = template.getText('UTF-8')
+        def names = []
+        def keys = attributes.readLines('UTF-8').findAll { !it.isBlank() }.collectEntries { field ->
+            [(field.replaceFirst(/^(GENERIC|HORSE|ZOMBIE)_/, '').toLowerCase(Locale.ROOT).replace('_', '-')): field]
+        }
+        def cases = []
+        def classes = []
+        types.each { row ->
+            def (key, parent, field) = row
+            def child = 'Neige' + key.tokenize('-').collect { it.capitalize() }.join()
+            names << '"' + key + '"'
+            cases << '            case "' + key + '" -> new ' + child + '(world, type, saved);'
+            def sun = key == 'zombie' ? (legacy ? '''
+        @Override public boolean X_() { return false; }''' : '''
+        @Override public boolean isSunSensitive() { return false; }
+        @Override public boolean isSunBurnTick() { return false; }''') : ''
+            classes << source.replace('@CLASS@', child).replace('@PARENT@', parent)
+                    .replace('@FIELD@', field).replace('@SUN@', sun)
+        }
+        def world = legacy ? 'WorldServer' : 'ServerLevel'
+        new File(pkg, 'MobTypes.java').setText("""package pers.neige.mobs.entity;
+
+public final class MobTypes {
+    private MobTypes() {}
+    public static final @lombok.NonNull java.util.List<String> IDS = java.util.List.of(${names.join(', ')});
+    public static final @lombok.NonNull java.util.List<String> ATTRIBUTES = java.util.List.of(${keys.keySet().collect { '"' + it + '"' }.join(', ')});
+}
+""", 'UTF-8')
+        new File(pkg, 'MobFactory.java').setText("""package pers.neige.mobs.entity;
+
+import lombok.Getter;
+import lombok.NonNull;
+import lombok.val;
+import net.minecraft.server.level.$world;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.damagesource.DamageSource;
+import org.jetbrains.annotations.Nullable;
+import pers.neige.mobs.common.MobSnapshot;
+
+final class MobFactory {
+    private MobFactory() {}
+    static @NonNull org.bukkit.attribute.Attribute attribute(@NonNull String name) {
+        return switch (name) {
+${keys.collect { k, field -> '            case "' + k + '" -> org.bukkit.attribute.Attribute.' + field + ';' }.join('\n')}
+            default -> throw new IllegalArgumentException("UNKNOWN_ATTRIBUTE " + name);
+        };
+    }
+    static @NonNull NeigeMob create(@NonNull String base, @NonNull $world world,
+                                   @NonNull String type, @Nullable MobSnapshot saved) {
+        return switch (base) {
+${cases.join('\n')}
+            default -> throw new IllegalArgumentException("UNKNOWN_BASE " + base);
+        };
+    }
+${classes.join('\n')}
+}
+""", 'UTF-8')
+    }
+}
+sourceSets.main.java.srcDir(generate)

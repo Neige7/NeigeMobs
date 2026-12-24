@@ -1,0 +1,94 @@
+# NeigeMobs server API
+
+An add-on can look up a mob from a Bukkit entity, request a spawn or register a condition for YAML. For branches that combine existing conditions and skills, start with `ctx.read` and `ctx.cast` in [JavaScript](javascript.md).
+
+Declare `depend: [NeigeMobs]` in the add-on's `plugin.yml`. Use `compileOnly` for the matching Paper API, NeigeMobs server JAR and the Gson types you use. Leave those dependencies out of your JAR. If you support Folia, adapt and verify region scheduling before declaring `folia-supported: true`. See [platform compatibility](compatibility-1201.md) for Java and Minecraft versions.
+
+## Register a condition and spawn a wolf at a player
+
+The plugin entry point below is `example.GatePlugin`. It registers `ruins:opening` on enable and releases its skill extensions on disable. Call `spawnHere` from your own player command or interaction after checking permissions. Make sure the [sentry](../../../../../server-plugin/src/main/resources/mobs/sentry.yml) and its dependencies have loaded. Registering the condition alone does not spawn anything.
+
+```java
+package example;
+
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.java.JavaPlugin;
+import pers.neige.mobs.NeigeMobsPlugin;
+import pers.neige.mobs.script.SkillExtensions;
+
+public final class GatePlugin extends JavaPlugin {
+    @Override
+    public void onEnable() {
+        SkillExtensions.register(this, "condition", "ruins:opening",
+                "Caster is in phase one", true, context -> {
+                    var input = context.getInput();
+                    context.test(input.has("phase") && input.get("phase").getAsInt() == 1);
+                });
+    }
+
+    public void spawnHere(Player player) {
+        player.getScheduler().run(this, task -> {
+            var nm = NeigeMobsPlugin.getInstance();
+            if (nm == null || !nm.isEnabled() || !player.isOnline()) return;
+            var instance = nm.getMobs().spawn("ruins:sentry", player.getLocation());
+            if (instance == null) {
+                getLogger().warning("Spawn rejected for ruins:sentry");
+                return;
+            }
+            getLogger().info("Spawned " + instance.getSnapshot().getUuid());
+        }, null);
+    }
+
+    @Override
+    public void onDisable() {
+        SkillExtensions.release(this);
+    }
+}
+```
+
+The player's scheduler follows the current region. If the player retires before the task runs, this example has no extra state to release. For a fixed location, schedule on the destination with `Bukkit.getRegionScheduler()` and recheck the world, build height and loaded chunk. Keep entity access on the owning thread.
+
+## Verify the integration
+
+Save this single condition node as `plugins/NeigeMobs/drafts/opening.yml`. Run `/neigemobs describe` and find `condition/ruins:opening` under `extensions`. Then run `/neigemobs check condition opening hurt`.
+
+```yaml
+# 使用 Java 条件节点。
+type: extension
+# 对应注册信息。
+params:
+  # 扩展 ID。
+  id: ruins:opening
+```
+
+An add-on that depends on NeigeMobs enables after it. Initial definition checks may report `unverified` until the add-on registers its handler. A node without a handler cannot run. Check again after startup. Replace the first `phase` condition in [the counterattack skill](../../../../../server-plugin/src/main/resources/skills/half-health.yml) with the snippet as a list item, keeping `health-crossing` second. Run `/neigemobs check` and `/neigemobs reload`. Use `/neigemobs preview ruins:guardian half-health` to confirm one counterattack on the first crossing and none after healing and crossing again. Restore the original condition and reload before removing the add-on.
+
+The category and namespaced ID form a unique key. Reusing the same pair throws `DUPLICATE_EXTENSION`. Close the `AutoCloseable` returned by `register` to unregister one entry. For bulk removal, pass the original owner object to `SkillExtensions.release`. The example uses the plugin instance. The `true` flag permits preview execution. Enable it only for handlers without external side effects or live world requirements. `context.getInput()` provides a JSON copy of this call's inputs and `getArgument()` exposes the optional `params.argument`. Different regions can call the same handler concurrently. Keep per-call data local.
+
+| Category | Returning a result |
+| --- | --- |
+| `condition`, `filter` | Use `context.test(boolean)`. In a filter, `target` identifies the current candidate |
+| `selector` | Call `select(List<UUID>)` for up to 128 entities from this context, or `position(x, y, z)` for a location |
+| `action` | Submit up to 64 supported commands with `submit(name, target, value)`. For example, `context.submit("set-phase", context.getInput().get("caster").getAsString(), 2)`. The value parameter is a `Number`, so it cannot carry a skill name |
+
+## Work with the current instance
+
+Here `nm` is an enabled `NeigeMobsPlugin.getInstance()`. Operate in the entity's region. Pass UUIDs and immutable data across regions or delays, then resolve the current instance on the entity's scheduler. Discard old references after chunk unload, removal or plugin shutdown.
+
+| Task | Entry point and failure cases |
+| --- | --- |
+| Look up a mob | `nm.getMobs().find(entity)` can return `null`. Looking up a mob in a foreign region throws `FOREIGN_REGION`. `instance.getMob()` returns the Bukkit `Mob` for any species. `getSnapshot()` gives its UUID, definition ID, phase and level |
+| Spawn | `spawn(type, location, level)` accepts `null` for the configured level. Unknown definitions or rejected insertions return `null`. Invalid levels, wrong regions or unloaded locations throw exceptions |
+| Control behavior | `instance.setPhase(2)` saves the new phase and updates viewers. `instance.signal("rally", senderUuid)` reports whether the signal was queued. `getParentId()`, `getOwnerId()` and `getChildren()` distinguish the direct parent, owner and children |
+| Request a spawn | Call `nm.getMobs().getSpawners().request("ruins:post")` in the point's region. Check `reason()` and the nullable `entity()`. Enable the point first as described in [spawning](spawning.md) |
+| Variables | Use `instance.getVariables()` for a mob. For a player, check `nm.getVariables().playerState(player)` for `VariableSet.State.READY` before calling `nm.getVariables().player(player)`. Handle exceptions if the state changes in between. Get a new handle on reconnect. See [variables](state-and-variables.md) |
+| Check and reload | `nm.getDefinitions().check("condition", "hurt", yaml)` validates one node. `nm.reloadDefinitions()` returns a `CompletableFuture<JsonObject>`. Inspect `status`, `applied` and `active-revision` on completion. Another pending reload yields `BUSY`. Keep the region thread free while waiting |
+| Check client support | `nm.hasClient(player)` checks the current handshake and `nm.getLinks().isViewReady(player)` checks view synchronization. [NeigeEngine](client-effects.md) handles models and animations separately |
+
+## Extend AI, navigation and attributes
+
+Access these registries through `nm.getMobs()`. Register with an enabled plugin instance. Keep each returned `AutoCloseable`, close it when no longer needed and handle any close failure. NeigeMobs also releases the plugin's registrations on its disable event. Register again on enable.
+
+- `getGoals().register(plugin, id, description, handler)` corresponds to `type: extension` under `ai.goals`. The callback receives a `MobInstance` through `context.getMob()` and an optional argument through `getArgument()`. See [AI goals](ai-goals.md) for scheduling.
+- `getNavigation().register(plugin, id, navigator)` adds a navigator. `move(mob, destination, speed)` reports whether it took over movement. `stop(mob)` releases control. `instance.navigate` rejects an unloaded destination or one in another world or region.
+- `getAttributes().register(plugin, type, name, calculator)` reserves a mob definition ID and attribute name pair. The calculator receives the instance, name, base value and a `DoubleSupplier` for the vanilla result. Call `instance.invalidateAttribute(name)` when an external value used in the calculation changes. See [attributes and levels](attributes-and-levels.md).

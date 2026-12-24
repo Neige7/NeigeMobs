@@ -1,0 +1,2 @@
+apply from: rootProject.file('gradle/server-dependencies.gradle')
+sourceSets.main.java.srcDir 'src/modern/java'

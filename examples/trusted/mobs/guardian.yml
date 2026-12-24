@@ -1,0 +1,24 @@
+# 仅用于隔离服验证完整 Java 权限。
+ruins:guardian:
+  # 使用原版僵尸子类。
+  type: zombie
+  # 受伤时触发。
+  skills:
+    # 仅在实际扣血后运行。
+    - trigger: hurt
+      # 完整权限脚本。
+      type: js
+      # 受信任的脚本参数。
+      params:
+        # 显式授予服务端 Java 访问权。
+        mode: java
+        # 借助 Java 标准库计算伤害，使用相同的战斗动作。
+        content: |-
+          (function() {
+            const limit = ctx.maxHealth / 2;
+            if (ctx.phase === 1 && ctx.healthBefore > limit && ctx.healthAfter <= limit) {
+              const math = Java.type("java.lang.Math");
+              ctx.setPhase(2);
+              ctx.damage(ctx.highestThreat, math.abs(-8));
+            }
+          })()

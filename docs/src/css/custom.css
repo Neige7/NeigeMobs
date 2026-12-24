@@ -1,0 +1,50 @@
+:root {
+  --ifm-color-primary: #086c76;
+  --ifm-color-primary-dark: #07616a;
+  --ifm-color-primary-darker: #075c64;
+  --ifm-color-primary-darkest: #064c53;
+  --ifm-color-primary-light: #097782;
+  --ifm-color-primary-lighter: #097c88;
+  --ifm-color-primary-lightest: #0a8c99;
+  --ifm-font-family-base: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --ifm-code-font-size: 90%;
+  --ifm-line-height-base: 1.76;
+  --ifm-heading-line-height: 1.35;
+  --ifm-navbar-shadow: 0 1px 0 var(--ifm-color-emphasis-200);
+  --doc-sidebar-width: 286px;
+  --nm-ink: #142d40;
+  --nm-paper: #f1f7f7;
+}
+
+[data-theme='dark'] {
+  --ifm-color-primary: #74dbe0;
+  --ifm-color-primary-dark: #58d4da;
+  --ifm-color-primary-darker: #4bd1d7;
+  --ifm-color-primary-darkest: #2dbcc2;
+  --ifm-color-primary-light: #90e2e6;
+  --ifm-color-primary-lighter: #9de5e9;
+  --ifm-color-primary-lightest: #c7f0f3;
+  --ifm-background-color: #101f2a;
+  --ifm-navbar-background-color: #132734;
+  --search-local-hit-active-color: #102637;
+  --nm-ink: #f0f8fa;
+  --nm-paper: #162e3c;
+}
+
+.navbar__logo { width: 2.25rem; height: 2.25rem; }
+.navbar__title { letter-spacing: -.02em; }
+@media (min-width: 577px) and (max-width: 996px) {
+  .navbar .navbar__search-input { width: 12rem; }
+}
+.markdown h1:first-child { font-size: clamp(1.8rem, 3.5vw, 2.4rem); }
+.markdown h2 { font-size: 1.52rem; padding-top: .4rem; }
+.markdown h3 { font-size: 1.22rem; }
+.markdown table { font-size: .94rem; }
+.markdown td, .markdown th { padding: .55rem .8rem; }
+.markdown td { vertical-align: top; }
+.markdown code { overflow-wrap: anywhere; }
+.markdown pre code { overflow-wrap: normal; }
+.markdown a { text-underline-offset: .16em; }
+.menu__link { line-height: 1.55; }
+.table-of-contents { font-size: .85rem; }
+.footer { --ifm-footer-background-color: var(--nm-paper); font-size: .91rem; }

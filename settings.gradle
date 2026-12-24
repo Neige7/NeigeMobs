@@ -1,0 +1,2 @@
+rootProject.name = 'NeigeMobs'
+include 'common', 'server-plugin', 'client-mod', 'proxy-plugin', 'server-1201', 'client-1201'

@@ -1,0 +1,18 @@
+// Run with the Forge 47.4.1 MDK's wrapper and Java 17. Resolve the official mappings without launching Minecraft.
+gradle.projectsEvaluated {
+    def project = gradle.rootProject
+    project.tasks.register('exportLibraries', Copy) {
+        def output = new File(project.property('platformDir'), '1.20.1')
+        from(project.configurations.compileClasspath) {
+            exclude 'forge-*_mapped_*'
+            into 'client/libraries'
+        }
+        from(new File(gradle.gradleUserHomeDir, 'caches/forge_gradle/minecraft_user_repo')) {
+            include 'net/minecraftforge/forge/1.20.1-47.4.1_mapped_official_1.20.1/forge-1.20.1-47.4.1_mapped_official_1.20.1.jar'
+            include 'de/oceanlabs/mcp/mcp_config/1.20.1-20230612.114412/srg_to_official_1.20.1.tsrg'
+            eachFile { file -> file.path = 'compile/' + (file.name.endsWith('.jar') ? 'forge-mapped.jar' : 'srg_to_official.tsrg') }
+            includeEmptyDirs = false
+        }
+        into output
+    }
+}

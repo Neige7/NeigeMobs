@@ -1,0 +1,38 @@
+    private static final class @CLASS@ extends net.minecraft.world.entity.@PARENT@ implements NeigeMob {
+        @Getter private final @NonNull MobInstance instance;
+
+        private @CLASS@(@NonNull ServerLevel world, @NonNull String type, @Nullable MobSnapshot saved) {
+            super(EntityTypes.@FIELD@, world);
+            val mob = (org.bukkit.entity.Mob) getBukkitEntity();
+            instance = new MobInstance(mob, saved == null ? new MobSnapshot(mob.getUniqueId(), type, 1) : saved);
+        }
+
+        @Override
+        public void tick() {
+            instance.beforeTick();
+            super.tick();
+        }
+
+        @Override
+        public void addAdditionalSaveData(@NonNull net.minecraft.world.level.storage.ValueOutput output, boolean includeAll) {
+            // Paper 先分派双参数入口。蜜蜂直接覆盖此入口，单参数钩子收不到它的世界写档。
+            super.addAdditionalSaveData(output, includeAll);
+            instance.getVariables().save();
+        }
+
+        @Override
+        public boolean hurtServer(@NonNull ServerLevel level, @NonNull DamageSource source, float amount) {
+            val attacker = source.getEntity();
+            return instance.damage(attacker == null ? null : attacker.getUUID(),
+                    () -> super.hurtServer(level, source, amount));
+        }
+        @Override
+        public boolean setTarget(@Nullable net.minecraft.world.entity.LivingEntity target,
+                                 org.bukkit.event.entity.EntityTargetEvent.@Nullable TargetReason reason) {
+            boolean changed = super.setTarget(target, reason);
+            if (changed && instance != null) MobEvents.targetChanged(instance.getMob());
+            return changed;
+        }
+
+@SUN@
+    }

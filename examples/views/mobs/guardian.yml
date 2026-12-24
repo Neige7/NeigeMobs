@@ -1,0 +1,40 @@
+# 用于两种客户端独立协商的守卫。
+test:view:
+  # 服务端仍然使用同一个 NMS 僵尸。
+  type: zombie
+  # 初始生命和观察者外观。
+  params:
+    # 生命上限。
+    max-health: 100
+    # 初始模型取自 NeigeEngine 示例。
+    model: crystal
+    # 变更阶段时匹配的模型。
+    phase-models:
+      # 第二阶段切换为守卫。
+      '2': guardian
+  # 受伤后按顺序执行。
+  skills:
+    # 仅在伤害确实使生命下降后触发。
+    - trigger: hurt
+      # 依次切阶段、预警并播放动画。
+      type: sequence
+      # 执行列表。
+      actions:
+        # 将阶段写入怪物存档。
+        - type: set-phase
+          # 阶段参数。
+          params:
+            # 进入第二阶段。
+            phase: 2
+        # 所有观察者均可看到快捷栏提示。
+        - type: warn
+          # 提示参数。
+          params:
+            # 发送给观察者的原文。
+            message: 注意落雷
+        # 已加载模型的观察者播放动画。
+        - type: animate
+          # 动画参数。
+          params:
+            # 使用模型的旋转动作。
+            clip: spin

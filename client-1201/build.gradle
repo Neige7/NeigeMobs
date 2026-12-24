@@ -1,0 +1,39 @@
+def tools = new File(rootProject.legacy_root, 'compile')
+def mapped = new File(tools, 'forge-mapped.jar')
+def mapping = new File(tools, 'srg_to_official.tsrg')
+def renamer = new File(tools, 'renamer.jar')
+
+dependencies {
+    compileOnly files(mapped)
+    compileOnly fileTree(dir: new File(rootProject.legacy_root, 'client/libraries'), include: '**/*.jar',
+            excludes: ['net/minecraft/**', 'net/minecraftforge/forge/**'])
+}
+
+def baseName = 'neigemobs-forge-1.20.1'
+jar {
+    manifest { attributes('MixinConfigs': 'neigemobs-1201.mixins.json') }
+    archiveBaseName = baseName
+    archiveClassifier = 'dev'
+    destinationDirectory = layout.buildDirectory.dir('dev')
+}
+
+// Forge 客户端在正式运行时使用 SRG 名称，开发包只留在 build/dev。
+def remapLibraries = configurations.compileClasspath.filter {
+    it == mapped || it.name.startsWith('netty-') || it.name.startsWith('fml') ||
+            it.name.startsWith('javafmllanguage-') || it.name.startsWith('mergetool-') ||
+            it.name.startsWith('eventbus-') || it.name.startsWith('annotations-') || it.name.startsWith('lombok-') ||
+            it.name.startsWith('mixin-')
+}
+def reobf = tasks.register('reobfJar', JavaExec) {
+    def source = tasks.named('jar', Jar).flatMap { it.archiveFile }
+    def release = layout.buildDirectory.file("libs/${baseName}-${project.version}.jar")
+    inputs.files(source, mapping, remapLibraries)
+    outputs.file(release)
+    classpath = files(renamer)
+    mainClass = 'net.minecraftforge.fart.Main'
+    args '--input', source.get().asFile, '--output', release.get().asFile,
+         '--map', mapping, '--reverse', '--threads', '2',
+         '--log', layout.buildDirectory.file('renamer.log').get().asFile
+    doFirst { remapLibraries.each { args '--lib', it } }
+}
+assemble.dependsOn reobf

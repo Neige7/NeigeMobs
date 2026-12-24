@@ -1,0 +1,68 @@
+name: NeigeMobs Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.repository }}
+  cancel-in-progress: true
+
+jobs:
+  pages:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+      - name: 检查 Skill 引用与英文手册覆盖
+        run: python3 -B .agents/skills/neige-mobs/scripts/check_sources.py
+      - name: 构建中英文 Docusaurus 文档和随包示例
+        working-directory: docs
+        run: |
+          npm ci
+          export DOCS_URL="https://${GITHUB_REPOSITORY_OWNER,,}.github.io"
+          export DOCS_BASE_URL="/${GITHUB_REPOSITORY#*/}/"
+          npm run build
+          touch build/.nojekyll
+          test -s build/index.html
+          test -s build/search-index.json
+          test -s build/en/index.html
+          test -s build/en/search-index.json
+          test -s build/samples/mobs/index.html
+          test -s build/en/samples/mobs/index.html
+      - name: 更新独立的 gh-pages 分支
+        uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445 # v4
+        with:
+          branch: gh-pages
+          folder: docs/build
+          force: false
+      # 内置令牌推送分支不会触发 Pages 自动构建，显式请求一次发布。
+      - name: 请求从 gh-pages 根目录发布
+        if: github.event.repository.has_pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq '.source.branch + ":" + .source.path')
+          if [[ "$source" != "gh-pages:/" ]]; then
+            echo "::error::Select gh-pages / (root) in Settings > Pages > Deploy from a branch."
+            exit 1
+          fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
+      - name: 首次启用 Pages
+        if: ${{ !github.event.repository.has_pages }}
+        run: echo "::notice::Select gh-pages / (root) in Settings > Pages > Deploy from a branch."

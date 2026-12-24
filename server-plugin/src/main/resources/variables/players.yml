@@ -1,0 +1,44 @@
+# 玩家在同组后端共享的首杀记录。
+ruins:first-kill:
+  # 使用数值。
+  type: number
+  # 变量的归属和期限。
+  params:
+    # 每个归属独立计数。
+    scope: player
+    # 服务器重启后保留。
+    lifetime: persistent
+    # 在同一数据库的后端之间共享。
+    storage: shared
+# 玩家本服的房间进度。
+ruins:room:
+  # 使用数值。
+  type: number
+  # 变量的归属和期限。
+  params:
+    # 每个归属独立计数。
+    scope: player
+    # 服务器重启后保留。
+    lifetime: persistent
+    # 仅在本后端使用。
+    storage: local
+# 玩家本次启动内的票数。
+ruins:tickets:
+  # 使用数值。
+  type: number
+  # 变量的归属和期限。
+  params:
+    # 每个归属独立计数。
+    scope: player
+    # 本次开服内有效。
+    lifetime: session
+# 玩家当前登录的连击数。
+ruins:combo:
+  # 使用数值。
+  type: number
+  # 变量的归属和期限。
+  params:
+    # 每个归属独立计数。
+    scope: player
+    # 实例结束时清除。
+    lifetime: instance

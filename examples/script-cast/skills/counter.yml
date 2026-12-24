@@ -1,0 +1,18 @@
+# 切入第二阶段。
+ruins:enrage:
+  # 写入阶段。
+  type: set-phase
+  # 阶段编号。
+  params: {phase: 2}
+# 反击技能也可以由其他原生动作调用。
+ruins:counter:
+  # 交给原生战斗结算。
+  type: damage
+  # 八点伤害。
+  params: {amount: 8}
+  # 使用脚本外层选中的目标。
+  selector: {type: selected}
+  # 校验前一条命令的结果。
+  conditions:
+    # 仅第二阶段可执行。
+    - {type: phase, params: {equals: 2}}

@@ -1,0 +1,4 @@
+dependencies {
+    compileOnly files(new File(rootProject.modern_root, 'velocity-proxy/velocity.jar'))
+}
+jar { archiveBaseName = 'NeigeMobs-velocity' }

@@ -1,0 +1,10 @@
+# 仅供片段检查，不会作为正式技能加载。
+type: damage
+# 伤害参数。
+params:
+  # 基础生命值伤害。
+  amount: 8
+# 选择本次攻击者。
+selector:
+  # 要求受伤事件。
+  type: trigger

@@ -1,0 +1,18 @@
+# 遗迹守卫的稳定 ID。
+ruins:guardian:
+  # 绑定 NMS 僵尸子类。
+  type: zombie
+  # 守卫初始属性。
+  params:
+    # 最大生命值，单位为生命点。
+    max-health: 100
+  # 按顺序处理的技能绑定。
+  skills:
+    # 受伤结算后执行。
+    - trigger: hurt
+      # 引用独立技能。
+      type: cast
+      # 调用参数。
+      params:
+        # 首次降到半血时进入第二阶段。
+        skill: ruins:half-health

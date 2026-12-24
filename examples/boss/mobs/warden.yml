@@ -1,0 +1,372 @@
+# 遗迹守门人。需要左右各五格的已加载平地。
+ruins:warden:
+  # 铁傀儡底模。
+  type: iron-golem
+  # 实体参数。
+  params:
+    # 初始生命上限。
+    max-health: 100
+    # 生成时的基础属性。
+    attributes:
+      # 固定护甲，便于复核血线。
+      armor: 0
+      # 自定义近战和反击的基础攻击力。
+      attack-damage: 8
+  # 首领主动攻击。
+  ai:
+    # 完全接管两组目标。
+    type: replace
+    # 行为列表。
+    goals:
+      # 仇恨优先。
+      - type: highest-threat
+      # 朝向敌人。
+      - type: look
+      # 护盾结束后才追击。
+      - type: chase
+        # 启用条件。
+        conditions:
+          # 必须进入狂暴阶段。
+          - type: phase
+            # 阶段条件。
+            params:
+              # 狂暴。
+              equals: 4
+      # 近身反击。
+      - type: melee
+        # 伤害参数。
+        params:
+          # 读取包含附属覆盖的最终攻击力。
+          amount: attack-damage
+  # 同一事件依次执行匹配的绑定。
+  skills:
+    # 超量伤害也必须经过第一道护卫阶段。
+    - trigger: before-damage
+      # 按减免后的伤害限制最低生命。
+      type: health-floor
+      # 只在首阶段保护。
+      conditions:
+        # 检查当前阶段。
+        - type: phase
+          # 阶段条件。
+          params:
+            # 初始阶段。
+            equals: 1
+      # 保底生命值。
+      params:
+        # 按生命上限计算。
+        unit: percent
+        # 保留六成五生命，触发下面的七成血线。
+        value: 65
+    # 对远处目标发射直线投射物。
+    - trigger: signal
+      # 场景附属传入需要射击的目标。
+      signal: volley
+      # 发射投射物。
+      type: projectile
+      # 飞行参数。
+      params:
+        # 每刻两格。
+        speed: 2
+        # 最远二十格。
+        range: 20
+        # 命中时的最终攻击力。
+        amount: attack-damage
+      # 瞄准对象。
+      selector:
+        # 发信者。
+        type: trigger
+    # 场景附属可传入需要反击的敌人。
+    - trigger: signal
+      # 反击指令。
+      signal: retaliate
+      # 执行属性伤害。
+      type: damage
+      # 伤害参数。
+      params:
+        # 读取当前攻击力。
+        amount: attack-damage
+      # 反击目标。
+      selector:
+        # 发信者。
+        type: trigger
+    # 首次生成时预警，恢复存档不重复。
+    - trigger: spawn
+      # 展示提示。
+      type: warn
+      # 提示参数。
+      params:
+        # 预警文字。
+        message: 进入遗迹者，止步！
+    # 第一次跌至七成血召唤护卫。
+    - trigger: hurt
+      # 顺序执行阶段切换与集结。
+      type: sequence
+      # 同时满足两个条件。
+      conditions:
+        # 只在初始阶段执行。
+        - type: phase
+          # 阶段参数。
+          params:
+            # 初始阶段。
+            equals: 1
+        # 仅过血线时触发。
+        - type: health-crossing
+          # 血线条件。
+          params:
+            # 生命百分比。
+            percent: 70
+      # 护卫阶段动作。
+      actions:
+        # 先锁定阶段，避免重复召唤。
+        - type: set-phase
+          # 阶段参数。
+          params:
+            # 护卫阶段。
+            phase: 2
+        # 指明集火目标。
+        - type: set-target
+          # 选择攻击者。
+          selector:
+            # 受伤事件来源。
+            type: trigger
+        # 左侧护卫。
+        - type: summon
+          # 召唤参数。
+          params:
+            # 护卫定义。
+            mob: ruins:sentinel
+            # 最长存活三十秒。
+            duration: 600
+            # 主人设为施法者。
+            owner: caster
+            # 共享实时仇恨。
+            threat: share
+            # 存活时抵挡首领遭受的常规伤害。
+            protect-parent: true
+          # 出生位置。
+          selector:
+            # 使用世界坐标偏移。
+            type: position
+            # 偏移参数。
+            params:
+              # 沿 X 轴移动五格。
+              x: -5
+        # 右侧护卫。
+        - type: summon
+          # 召唤参数。
+          params:
+            # 护卫定义。
+            mob: ruins:sentinel
+            # 最长存活三十秒。
+            duration: 600
+            # 主人设为施法者。
+            owner: caster
+            # 复制召唤瞬间的仇恨。
+            threat: copy
+            # 存活时抵挡首领遭受的常规伤害。
+            protect-parent: true
+          # 出生位置。
+          selector:
+            # 使用世界坐标偏移。
+            type: position
+            # 偏移参数。
+            params:
+              # 沿 X 轴移动五格。
+              x: 5
+        # 同时通知两只护卫。
+        - type: signal
+          # 信号参数。
+          params:
+            # 集结指令。
+            name: rally
+          # 接收者。
+          selector:
+            # 当前所有直接子代。
+            type: children
+    # 每波集结只增加一次生命上限。
+    - trigger: signal
+      # 护卫就位。
+      signal: ready
+      # 同一绑定三秒内不重复。
+      cooldown-ticks: 60
+      # 修改首领自身属性。
+      type: attribute
+      # 属性参数。
+      params:
+        # 最大生命。
+        name: max-health
+        # 在基础值上增加。
+        mode: add
+        # 每波增加一点。
+        value: 1
+      # 接收者。
+      selector:
+        # 首领自身。
+        type: caster
+    # 独立响应每一只护卫，无冷却。
+    - trigger: signal
+      # 护卫就位。
+      signal: ready
+      # 确认命令。
+      type: signal
+      # 信号参数。
+      params:
+        # 批准出战。
+        name: engage
+      # 指定回信目标。
+      selector:
+        # 只回复实际发信者。
+        type: trigger
+    # 护卫真正死亡时发来的信号。
+    - trigger: signal
+      # 复仇。
+      signal: avenge
+      # 修改属性。
+      type: attribute
+      # 属性参数。
+      params:
+        # 生命上限。
+        name: max-health
+        # 累加。
+        mode: add
+        # 每只增加两点。
+        value: 2
+      # 指定目标。
+      selector:
+        # 首领自身。
+        type: caster
+    # 最后一只护卫死亡，立刻狂暴。
+    - trigger: child-death
+      # 切换阶段。
+      type: set-phase
+      # 阶段参数。
+      params:
+        # 狂暴。
+        phase: 4
+      # 确认没有剩余护卫。
+      conditions:
+        # 检查直接子代。
+        - type: child-count
+          # 数量条件。
+          params:
+            # 相等。
+            comparison: eq
+            # 已清空。
+            value: 0
+    # 恢复存档时临时护卫不会复活。
+    - trigger: load
+      # 进入无护卫阶段。
+      type: set-phase
+      # 阶段参数。
+      params:
+        # 狂暴。
+        phase: 4
+      # 检查状态。
+      conditions:
+        # 仍停在护卫阶段。
+        - type: phase
+          # 阶段条件。
+          params:
+            # 护卫阶段。
+            equals: 2
+        # 已没有护卫。
+        - type: child-count
+          # 数量参数。
+          params:
+            # 相等。
+            comparison: eq
+            # 已清空。
+            value: 0
+    # 护卫超时或配置重载时兜底。
+    - trigger: timer
+      # 每秒检查。
+      interval: 20
+      # 进入无护卫阶段。
+      type: set-phase
+      # 阶段参数。
+      params:
+        # 狂暴。
+        phase: 4
+      # 检查状态。
+      conditions:
+        # 仍停在护卫阶段。
+        - type: phase
+          # 阶段条件。
+          params:
+            # 护卫阶段。
+            equals: 2
+        # 已没有护卫。
+        - type: child-count
+          # 数量参数。
+          params:
+            # 相等。
+            comparison: eq
+            # 已清空。
+            value: 0
+# 受首领调度的护卫。
+ruins:sentinel:
+  # 狼底模。
+  type: wolf
+  # 实体参数。
+  params:
+    # 生命上限。
+    max-health: 20
+  # 协作行为。
+  ai:
+    # 替换原有目标。
+    type: replace
+    # 并行选敌和跟随。
+    goals:
+      # 对准首领当前目标。
+      - type: parent-target
+      # 回到首领身边。
+      - type: follow-parent
+        # 跟随参数。
+        params:
+          # 留两格位置。
+          stop-distance: 2
+          # 每四刻重估路线。
+          interval: 4
+      # 看向敌人。
+      - type: look
+      # 近身攻击。
+      - type: melee
+  # 主从消息。
+  skills:
+    # 收到集结指令。
+    - trigger: signal
+      # 指令名称。
+      signal: rally
+      # 发送回执。
+      type: signal
+      # 回执参数。
+      params:
+        # 已就绪。
+        name: ready
+      # 指定接收者。
+      selector:
+        # 直接召唤者。
+        type: parent
+    # 接到出战确认。
+    - trigger: signal
+      # 指令名称。
+      signal: engage
+      # 切换阶段。
+      type: set-phase
+      # 阶段参数。
+      params:
+        # 进入出战阶段。
+        phase: 2
+    # 死亡通知，超时消失不会触发。
+    - trigger: death
+      # 向主人发送复仇消息。
+      type: signal
+      # 消息参数。
+      params:
+        # 复仇。
+        name: avenge
+      # 接收者。
+      selector:
+        # 召唤时指定的主人。
+        type: owner

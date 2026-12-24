@@ -1,0 +1,73 @@
+plugins { id 'base' }
+
+def platforms = file(platform_root)
+ext.modern_root = new File(platforms, minecraft_version)
+ext.legacy_root = new File(platforms, '1.20.1')
+
+subprojects {
+    apply plugin: 'java-library'
+
+    def target = name == 'common' || name.endsWith('-1201') ? 17 : 25
+    java {
+        toolchain.languageVersion = JavaLanguageVersion.of(25)
+        sourceCompatibility = JavaVersion.toVersion(target)
+        targetCompatibility = JavaVersion.toVersion(target)
+    }
+
+    repositories { mavenCentral() }
+    dependencies {
+        compileOnly 'org.projectlombok:lombok:1.18.42'
+        annotationProcessor 'org.projectlombok:lombok:1.18.42'
+        compileOnly 'org.jetbrains:annotations:24.1.0'
+        testCompileOnly 'org.projectlombok:lombok:1.18.42'
+        testAnnotationProcessor 'org.projectlombok:lombok:1.18.42'
+        testCompileOnly 'org.jetbrains:annotations:24.1.0'
+        testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+        options.release = target
+    }
+    tasks.withType(ProcessResources).configureEach {
+        filteringCharset = 'UTF-8'
+        def props = [version: project.version, mod_id: mod_id, name: rootProject.name]
+        inputs.properties(props)
+        filesMatching(['META-INF/*.toml', 'velocity-plugin.json']) { expand(props) }
+    }
+    tasks.withType(Test).configureEach { useJUnitPlatform() }
+    tasks.withType(Jar).configureEach {
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+    }
+
+    if (name != 'common') {
+        dependencies { implementation project(':common') }
+        tasks.named('jar', Jar) {
+            from project(':common').sourceSets.main.output
+        }
+    }
+}
+
+tasks.register('buildAll') {
+    group = 'build'
+    description = 'Build the 26.3 server plugin, NeoForge mod and Velocity bridge.'
+    dependsOn ':common:build', ':server-plugin:build', ':client-mod:build', ':proxy-plugin:build'
+}
+
+tasks.register('build1201') {
+    group = 'build'
+    description = 'Build the 1.20.1 Paper plugin, Forge mod and shared Velocity bridge.'
+    dependsOn ':common:build', ':server-1201:build', ':client-1201:build', ':proxy-plugin:build'
+}
+
+tasks.register('buildBoth') {
+    group = 'build'
+    dependsOn 'buildAll', 'build1201'
+}
+
+tasks.register('cleanAll') {
+    group = 'build'
+    dependsOn subprojects.collect { it.tasks.named('clean') }
+}

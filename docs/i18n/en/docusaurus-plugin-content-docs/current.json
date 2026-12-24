@@ -1,0 +1,13 @@
+{
+  "sidebar.manual.category.开始使用": {"message": "Getting started"},
+  "sidebar.manual.category.生物与刷新": {"message": "Mobs and spawning"},
+  "sidebar.manual.category.技能与战斗": {"message": "Skills and combat"},
+  "sidebar.manual.category.开发与维护": {"message": "Development and maintenance"},
+  "sidebar.manual.category.随包示例原文": {"message": "Bundled examples"},
+  "sidebar.manual.doc.遗迹守卫与哨狼": {"message": "Guardian and sentry wolf"},
+  "sidebar.manual.doc.半血反击与护盾": {"message": "Half-health counterattack and shield"},
+  "sidebar.manual.doc.哨狼的补给表": {"message": "Sentry wolf loot table"},
+  "sidebar.manual.doc.手动刷怪点": {"message": "Manual spawner"},
+  "sidebar.manual.doc.变量与存储范围": {"message": "Variable scopes and storage"},
+  "sidebar.manual.doc.伤害动作草稿": {"message": "Draft damage action"}
+}

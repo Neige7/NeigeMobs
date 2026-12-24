@@ -1,0 +1,31 @@
+# 先选定最高仇恨者，脚本按生命和阶段决定是否反击。
+ruins:guardian:
+  # 原版底模。
+  type: zombie
+  # 受伤后处理。
+  skills:
+    # 结算完毕。
+    - trigger: hurt
+      # 保存本次目标。
+      type: with-targets
+      # 只取最高仇恨者。
+      selector: {type: highest-threat}
+      # 条件通过后调用独立技能。
+      actions:
+        # 使用默认权限。
+        - type: js
+          # 按需读取数据。
+          inputs:
+            # 当前阶段。
+            stage: {type: context, params: {property: phase}}
+          # 分支参数。
+          params:
+            # 首次穿过半血线时依次切阶段、反击。
+            content: |-
+              (function() {
+                const limit = ctx.maxHealth / 2;
+                if (ctx.read("stage") === 1 && ctx.healthBefore > limit && ctx.healthAfter <= limit) {
+                  ctx.cast("ruins:enrage");
+                  ctx.cast("ruins:counter");
+                }
+              })()

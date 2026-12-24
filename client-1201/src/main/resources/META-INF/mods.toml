@@ -1,0 +1,28 @@
+# Forge 模组加载器。
+modLoader="javafml"
+# 1.20.1 对应的加载器范围。
+loaderVersion="[47,48)"
+# NeigeMobs 客户端的开源许可。
+license="GPL-3.0-only"
+# 客户端模组信息。
+[[mods]]
+# 模组标识。
+modId="${mod_id}"
+# 与服务端使用相同的构建版本。
+version="${version}"
+# 模组名称。
+displayName="${name}"
+# 允许连接未安装该模组的服务端。
+displayTest="IGNORE_SERVER_VERSION"
+# 客户端游戏依赖。
+[[dependencies.${mod_id}]]
+# 游戏本体。
+modId="minecraft"
+# 必需依赖。
+mandatory=true
+# 可用版本范围。
+versionRange="[1.20.1,1.20.2)"
+# 不指定加载顺序。
+ordering="NONE"
+# 仅客户端使用。
+side="CLIENT"

@@ -1,0 +1,20 @@
+# 哨狼死亡时有一半机会额外掉落一点经验。
+ruins:supplies:
+  # 按权重只抽一个结果。
+  type: weighted
+  # 抽取规则。
+  params:
+    # 奖励候选。
+    drops:
+      # 在死亡地点追加公共经验球。
+      - type: experience
+        # 与空结果等权，可换为按等级求值的 "<level>"。
+        weight: 1
+        # 经验参数。
+        params:
+          # 追加一点经验，保留原版经验。
+          amount: 1
+      # 抽中时不追加奖励，也不重抽。
+      - type: nothing
+        # 空结果权重。
+        weight: 1

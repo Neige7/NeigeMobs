@@ -1,0 +1,70 @@
+# 单次施法的命中数。
+ruins:hits:
+  # 使用数值。
+  type: number
+  # 变量的归属和期限。
+  params:
+    # 每个归属独立计数。
+    scope: cast
+    # 实例结束时清除。
+    lifetime: instance
+# 刷怪点的当前波次。
+ruins:wave:
+  # 使用数值。
+  type: number
+  # 变量的归属和期限。
+  params:
+    # 每个归属独立计数。
+    scope: spawner
+    # 服务器重启后保留。
+    lifetime: persistent
+# 刷怪点本次开服的警戒值。
+ruins:alert:
+  # 使用数值。
+  type: number
+  # 变量的归属和期限。
+  params:
+    # 每个归属独立计数。
+    scope: spawner
+    # 本次开服内有效。
+    lifetime: session
+# 刷怪点加载期间的临时计数。
+ruins:nearby:
+  # 使用数值。
+  type: number
+  # 变量的归属和期限。
+  params:
+    # 每个归属独立计数。
+    scope: spawner
+    # 实例结束时清除。
+    lifetime: instance
+# 世界事件进度。
+ruins:weather:
+  # 使用数值。
+  type: number
+  # 变量的归属和期限。
+  params:
+    # 每个归属独立计数。
+    scope: world
+    # 服务器重启后保留。
+    lifetime: persistent
+# 本服的事件轮次。
+ruins:turn:
+  # 使用数值。
+  type: number
+  # 变量的归属和期限。
+  params:
+    # 每个归属独立计数。
+    scope: server
+    # 服务器重启后保留。
+    lifetime: persistent
+# 本次开服的临时标识值。
+ruins:session:
+  # 使用数值。
+  type: number
+  # 变量的归属和期限。
+  params:
+    # 每个归属独立计数。
+    scope: server
+    # 本次开服内有效。
+    lifetime: session

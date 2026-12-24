@@ -1,0 +1,44 @@
+# 关注受伤村民的警戒犬，只注视，不发起攻击。
+ruins:watchdog:
+  # 使用狼。
+  type: wolf
+  # 配置选敌与朝向。
+  ai:
+    # 关闭狼的原版目标。
+    type: replace
+    # 先选受伤的村民，再注视选中的对象。
+    goals:
+      # 在通过过滤的候选中选择最近的一名。
+      - type: nearest-living
+        # 选敌参数。
+        params:
+          # 每四刻重新检查生命和距离。
+          interval: 4
+          # 搜索可见的附近实体。
+          radius: 16
+        # 先排除其他物种，再读候选生命。
+        filters:
+          # 限定物种。
+          - type: entity-type
+            # 只关注村民。
+            params: {name: villager}
+          # 新目标最多半血，当前目标的生命上限放宽到四分之三。
+          - type: js
+            # 声明要读的数值。
+            inputs:
+              # 候选村民的生命百分比。
+              hp:
+                # 读取实体数值。
+                type: metric
+                # 指向本次候选。
+                params: {subject: candidate, property: health-percent}
+            # 根据是否已经锁定决定阈值。
+            params:
+              # 无法读取生命时跳过候选。
+              content: |-
+                (function() {
+                  const hp = ctx.read("hp");
+                  return hp !== null && hp <= (ctx.target === ctx.currentTarget ? 75 : 50);
+                })()
+      # 只让视线跟随，不挂载近战或追击。
+      - type: look

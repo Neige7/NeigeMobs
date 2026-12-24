@@ -1,0 +1,8 @@
+# NeigeMobs 技能在界面中的展示信息。
+interface:
+  # 技能名称。
+  display_name: "NeigeMobs"
+  # 中英文简要用途。
+  short_description: "NeigeMobs 怪物配置与技能调试 · Mob setup, scripts and APIs"
+  # 使用内置预演支持的百血守卫。
+  default_prompt: "用 $neige-mobs 配置守卫首次降到半血时切换阶段并反击，说明如何预演和实测。"

@@ -1,0 +1,16 @@
+# 脚本与变量
+
+## 执行上下文
+
+- [NI Evaluator](../../../../docs/state-and-variables.md#evaluator) 查 `server-plugin:definition.DynamicValue#compile`、`server-plugin:definition.DynamicValue#context` 和 `server-plugin:definition.DefinitionCompiler#dynamicNumber`。怪物等级写 `<level>` 或 `js: global.level`，`level()` 是 NI 的玩家函数。显式输入用 `<input-名字>` 或 `global.inputs.get("名字")`，在 JS 节点中通过 `type: evaluator` 输入向 `ctx.read` 提供标量。只用可信配置，检查 `full-java-access` 清单，离线预演不执行 NI 求值。
+- `choose` 子动作把 `weight` 写在 `type` 旁。需要按输入加权时，在这个子动作声明 `inputs`。按 `server-plugin:combat.HurtSkills#branch` 检查先判条件再算权重，选中后随机输入和脚本输入都只读取一次。
+- 从[配置配方](../../../../docs/recipes.md)和[JavaScript](../../../../docs/javascript.md)选最小例子。[四类 JS 节点](../../../../examples/api/mobs/guardian.yml)覆盖动作、条件、选择器和过滤器。默认 `mode: api` 使用表达式或立即调用函数。局部变量用 `const` 或 `let`。`inputs` 与 `params` 同级，先声明输入，再用 `ctx.read("stage")` 等字面量访问，考虑缺值。
+- 组合已有技能时对照[保留选中目标的守卫](../../../../examples/script-cast/mobs/guardian.yml)和[两条技能](../../../../examples/script-cast/skills/counter.yml)。`with-targets` 选人，动作内的 `ctx.cast("ruins:enrage")` 与 `ctx.cast("ruins:counter")` 按顺序提交。使用直接调用和单个技能 ID 字符串字面量，调用链、引用及事件适用性由编译器检查。
+- 查 `server-plugin:script.ApiSyntax#check` 与 `server-plugin:script.ScriptProgram#execute`。条件、过滤器只返回布尔值，不能提交动作。实体选择器返回当前上下文的 UUID 数组，最多 128 项，重复项合并。坐标选择器返回三个数值。动作单次至多提交 64 条命令。查 `server-plugin:script.ScriptCall#targets`、`server-plugin:script.ScriptCall#point`、`server-plugin:script.ScriptCall#commands`。
+- [Java 权限示例](../../../../examples/trusted/mobs/guardian.yml)仅用于确需完整服务端权限且来源可信的场景。核对 `full-java-access`，该模式无法用预演验证。需要 Java 扩展时按 [API](../../../../docs/server-api.md) 注册，只为无外部副作用且可模拟的处理器启用预演。
+
+## 保存范围
+
+- 按[状态和变量](../../../../docs/state-and-variables.md)在 `variables/` 声明 ID、类型、`scope` 和 `lifetime`。变量 ID 含命名空间与冒号最长 64 字符。`neigemobs:phase` 内置，修改阶段用 `set-phase`。
+- [怪物变量](../../../../server-plugin/src/main/resources/variables/guardian.yml)分别验证实例卸载、重启和过期后的值。区分读取实值和读取默认值，查 `server-plugin:entity.MobVariables#getValue` 与 `server-plugin:entity.MobVariables#getValueOrDefault`。[施法、刷怪点、世界和服务端变量](../../../../server-plugin/src/main/resources/variables/scopes.yml)从 `server-plugin:variable.VariableService#cast`、`server-plugin:variable.VariableService#spawner` 追踪归属。
+- [玩家变量](../../../../server-plugin/src/main/resources/variables/players.yml)区分本服与共享持久化。查 `server-plugin:variable.VariableService#playerState` 与 `server-plugin:variable.PlayerStorage#save`，对照 `schema/` 的[数据表](../../../../server-plugin/src/main/resources/schema/mysql.sql)。只在当前玩家会话 READY 时取句柄，切服或重新登录后重取。存储不可用不能当作值缺失。

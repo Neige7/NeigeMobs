@@ -1,0 +1,40 @@
+# NeoForge 模组加载器。
+modLoader="javafml"
+# 加载器版本范围。
+loaderVersion="[4,)"
+# NeigeMobs 客户端的开源许可。
+license="GPL-3.0-only"
+# 客户端模组信息。
+[[mods]]
+# 模组标识。
+modId="${mod_id}"
+# 与服务端使用相同的构建版本。
+version="${version}"
+# 模组名称。
+displayName="${name}"
+# 允许连接未安装模组的服务端。
+displayTest="NONE"
+# 主线客户端依赖。
+[[dependencies.${mod_id}]]
+# NeoForge 加载器。
+modId="neoforge"
+# 必需依赖。
+type="required"
+# 可用版本范围。
+versionRange="[26.3,26.4)"
+# 不指定加载顺序。
+ordering="NONE"
+# 仅客户端使用。
+side="CLIENT"
+# 主线游戏版本。
+[[dependencies.${mod_id}]]
+# 游戏本体。
+modId="minecraft"
+# 必需依赖。
+type="required"
+# 可用版本范围。
+versionRange="[26.3,26.4)"
+# 不指定加载顺序。
+ordering="NONE"
+# 仅客户端使用。
+side="CLIENT"

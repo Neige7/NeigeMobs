@@ -1,0 +1,87 @@
+# 主动反击的猎犬，先警告，再接近并攻击。
+ruins:hunter:
+  # 使用狼的原版寻路器。
+  type: wolf
+  # 行为设置。
+  ai:
+    # 移除原版目标，改用下面的组合。
+    type: replace
+    # 数值越小优先级越高，不同控制权可并行。
+    goals:
+      # 锁定仇恨最高的攻击者。
+      - type: highest-threat
+        # 选敌参数。
+        params:
+          # 最高选敌优先级。
+          priority: 0
+          # 每隔四刻重新评估。
+          interval: 4
+          # 锁定距离上限。
+          radius: 16
+      # 首次遭遇时抢占移动权，完成警告后交还给追击。
+      - type: behavior
+        # 行为参数。
+        params:
+          # 比追击优先。
+          priority: 1
+          # 与追击互斥。
+          control: move
+          # 最多每十刻判断一次。
+          interval: 10
+        # 同时满足才开始或继续。
+        conditions:
+          # 初始阶段且已有仇恨。
+          - type: js
+            # 条件参数。
+            params:
+              # 返回布尔值。
+              content: "ctx.phase === 1 && !!ctx.highestThreat"
+        # 只在取得移动权时执行。
+        on-start:
+          # 发出警告。
+          - type: warn
+            # 警告参数。
+            params:
+              # 发给观察者的文字。
+              message: "猎犬准备扑击！"
+        # 首次调度即可执行，下一次条件检查将结束本行为。
+        actions:
+          # 使用普通 API 权限的 JS。
+          - type: js
+            # 脚本参数。
+            params:
+              # 切换到蓄势阶段。
+              content: |-
+                (function() {
+                  ctx.setPhase(2)
+                })()
+        # 正常结束或被抢占时执行。
+        on-stop:
+          # 进入追击阶段。
+          - type: set-phase
+            # 阶段参数。
+            params:
+              # 追击阶段编号。
+              phase: 3
+      # 追击当前目标。
+      - type: chase
+        # 追击参数。
+        params:
+          # 移动优先级。
+          priority: 3
+          # 每六刻尝试重算路径。
+          interval: 6
+          # 寻路速度倍率。
+          speed: 1.15
+      # 视线跟随目标。
+      - type: look
+      # 可见且足够近才发起伤害。
+      - type: melee
+        # 近战参数。
+        params:
+          # 两次攻击之间最少二十刻。
+          interval: 20
+          # 攻击距离。
+          reach: 2
+          # 结算前的伤害量。
+          amount: 3

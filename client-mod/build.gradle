@@ -1,0 +1,14 @@
+def libraries = new File(rootProject.modern_root, 'client/.minecraft/libraries')
+def patched = new File(libraries, "net/neoforged/minecraft-client-patched/${neo_version}/minecraft-client-patched-${neo_version}.jar")
+def neoForge = new File(libraries, "net/neoforged/neoforge/${neo_version}/neoforge-${neo_version}-universal.jar")
+
+dependencies {
+    compileOnly files(patched, neoForge)
+    compileOnly fileTree(libraries) {
+        include '**/*.jar'
+        exclude 'net/minecraft/**', 'net/minecraftforge/**', 'net/neoforged/neoforge/**',
+                'net/neoforged/minecraft-client-patched/**'
+    }
+}
+
+jar { archiveBaseName = "neigemobs-neoforge-${minecraft_version}" }

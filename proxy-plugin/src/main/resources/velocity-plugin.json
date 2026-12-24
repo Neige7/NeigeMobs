@@ -1,0 +1,6 @@
+{
+  "id": "${mod_id}",
+  "name": "${name}",
+  "version": "${version}",
+  "main": "pers.neige.mobs.proxy.NeigeMobsProxyPlugin"
+}

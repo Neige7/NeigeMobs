@@ -1,0 +1,46 @@
+# 首次降至半血时获得护盾，适合绑定在受伤事件上。
+ruins:last-stand:
+  # 按顺序执行全部动作。
+  type: sequence
+  # 两个条件都通过才执行。
+  conditions:
+    # 检查施法者当前阶段。
+    - type: phase
+      # 限制在第一阶段。
+      params:
+        # 进入第二阶段后不再重复触发。
+        equals: 1
+    # 检查本次失血是否穿过阈值。
+    - type: health-crossing
+      # 血线参数。
+      params:
+        # 取最大生命的一半。
+        percent: 50
+        # 降至恰好一半也触发。
+        comparison: le
+  # 切换阶段后为自己提供保护。
+  actions:
+    # 记录已触发的状态。
+    - type: set-phase
+      # 阶段参数。
+      params:
+        # 进入第二阶段。
+        phase: 2
+    # 增加吸收生命。
+    - type: absorption
+      # 护盾参数。
+      params:
+        # 保留已有的吸收生命。
+        mode: add
+        # 额外吸收四点伤害。
+        amount: 4
+      # 指定护盾的接收者。
+      selector:
+        # 保护施法者自身。
+        type: caster
+    # 提醒追踪这只怪物的玩家。
+    - type: warn
+      # 预警参数。
+      params:
+        # 在快捷栏上方显示文本。
+        message: "哨狼获得了护盾！"

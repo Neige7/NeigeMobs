@@ -1,0 +1,42 @@
+# 守卫第一次降至半血时变形并反击。
+ruins:half-health:
+  # 有序动作组。
+  type: sequence
+  # 只有全部条件成立才执行。
+  conditions:
+    # 仅限第一阶段。
+    - type: phase
+      # 当前阶段要求。
+      params:
+        # 阶段编号从一开始。
+        equals: 1
+    # 从高于阈值降至阈值以内。
+    - type: health-crossing
+      # 生命百分比条件。
+      params:
+        # 最大生命值的百分之五十。
+        percent: 50
+        # 降至阈值时包含等号。
+        comparison: le
+  # 先改变阶段，再选择反击目标。
+  actions:
+    # 写入怪物持久阶段。
+    - type: set-phase
+      # 阶段参数。
+      params:
+        # 进入第二阶段。
+        phase: 2
+    # 对仇恨最高者发起伤害。
+    - type: damage
+      # 伤害参数。
+      params:
+        # 基础伤害，单位为生命点。
+        amount: 8
+      # 选取目标。
+      selector:
+        # 从有效仇恨记录中选择。
+        type: highest-threat
+      # 最终目标过滤。
+      filters:
+        # 排除已经死亡的目标。
+        - type: alive

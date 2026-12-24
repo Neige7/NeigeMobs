@@ -1,0 +1,24 @@
+# 将世界和坐标改成实际哨位，确认脚下有支撑且头顶有空间。
+ruins:post:
+  # 固定落点。
+  type: fixed
+  # 刷新参数。
+  params:
+    # 生成 mobs/sentry.yml 中的哨狼。
+    mob: ruins:sentry
+    # 替换为目标世界名称。
+    world: world
+    # 方块中心的横坐标。
+    x: 0.5
+    # 哨狼脚底的高度。
+    y: 64
+    # 方块中心的纵坐标。
+    z: 0.5
+    # 改为 true 并重载后才接受生成请求。
+    active: false
+    # 仅通过 activate-spawner 动作或附属主动请求，不自动刷新或加载区块。
+    activation: manual
+    # 只允许一只哨狼占用这个点位。
+    capacity: 1
+    # 死亡后至少等待三十秒才能再次请求。
+    cooldown: 30s

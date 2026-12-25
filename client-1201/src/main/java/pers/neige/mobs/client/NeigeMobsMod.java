@@ -19,7 +19,8 @@ import pers.neige.mobs.common.network.ViewPacket;
 
 @Mod(HelloPacket.MOD_ID)
 public final class NeigeMobsMod {
-    private static final @NonNull ResourceLocation HELLO = ResourceLocation.parse(HelloPacket.CHANNEL);
+    @SuppressWarnings("removal")
+    private static final @NonNull ResourceLocation HELLO = new ResourceLocation(HelloPacket.CHANNEL);
 
     public NeigeMobsMod() {
         if (FMLEnvironment.dist != Dist.CLIENT) return;

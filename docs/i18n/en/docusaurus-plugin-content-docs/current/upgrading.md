@@ -2,6 +2,25 @@
 
 This process applies from [release 1.0.0](https://github.com/Neige7/NeigeMobs/blob/main/docs/i18n/en/migrations/1.0.0.md) onward. For a fresh installation see [Getting started](getting-started.md). Treat a plugin update and a Minecraft world migration as separate operations. When changing game versions, use a separate environment and port definitions as described in [Compatibility](compatibility-1201.md).
 
+## Capacity and offline checks in 1.2.1
+
+No manual migration is required. An ordinary unload before vanilla death starts cancels the claim. Registration is checked again even if the server reuses the Java object. A crash before cancellation commits still leaves an unresolved claim.
+
+A crash after registration but before the world saves the mob can leave an orphan. Legitimate unloaded mobs also have rows, so age cannot identify orphans. In `/neigemobs status`, `ledger.lives` includes accepted births and rows awaiting cleanup. A warning appears near 90% of `life-limit`. At 1,048,576 rows new births pause until space is released. Existing mobs can still recover and settle. Adoption of old snapshots can exceed this limit. File size has no fixed bound.
+
+### Investigating possible orphan rows
+
+1. Stop the backend and back up all dimensions, worlds and plugin data together. Verify that all inputs are complete and from the same point in time. The tool checks world UUIDs registered since 1.2.1. It cannot detect historical unregistered worlds, missing entire region files or third-party storage. Keep the original ledger in those cases.
+2. Use JDK 25 and the 26.3 libraries in the [source build environment](source-guide.md) for both save formats. Supply the ledger followed by **all** world roots containing `level.dat` and `session.lock`. Modern dimensions usually share a single root. The example uses three roots for 1.20.1.
+
+```text
+gradlew.bat -Pplatform_root=E:/NeigeServer/test :server-plugin:ledgerAudit --args="D:/backup/plugins/NeigeMobs/deaths.sqlite D:/backup/world D:/backup/world_nether D:/backup/world_the_end"
+```
+
+3. Review candidate UUIDs. The read-only scan includes entity regions, external chunks, nested passengers and player vehicles. A locked world, missing registered world, duplicate identity, read failure or pending claim stops the check. **Absence from the supplied files alone cannot prove death.** Stop if uncertain.
+4. After verification, append a space and the printed `--copy=...` inside the same argument quotes. Another scan must find the same worlds and candidates before creating `reconciled.sqlite` alongside the original. The copy removes those registrations, slots and encounter members without crediting kills or cooldowns. The original ledger stays in place.
+5. Test on a separate stopped copy first. Keep the original database and its sidecars such as `-wal` and `-shm` together in the backup. Use the new file as `deaths.sqlite` on that copy. Verify unloaded mobs, passengers, slots and encounters. Restore the full matching backup on any discrepancy. Never apply an old audit copy after the world has continued running.
+
 ## Life registration in 1.2.0
 
 No manual migration is required. Startup creates `mob_lives` in the existing ledger. On first load, V1–V3 snapshots are checked against removal generations and historical deaths. Registration and the adoption marker commit together. A replayed snapshot of an adopted mob cannot recreate a deleted life. V4 requires a live row matching the UUID, definition and generation, with no pending claim. Unloading preserves the row.

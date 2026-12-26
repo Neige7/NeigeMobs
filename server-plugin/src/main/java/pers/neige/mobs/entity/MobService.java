@@ -8,7 +8,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import lombok.Getter;
@@ -100,7 +99,7 @@ public final class MobService implements Listener, AutoCloseable {
 
     @Nullable MobInstance spawn(@NonNull String type, @NonNull Location at, @Nullable Double level,
                                 @Nullable SpawnLedger.Reservation reservation, @Nullable Encounters.Ticket ticket) {
-        if (!isLedgerReady()) return null;
+        if (!isLedgerReady() || getSpawners().getLedger().writer.atCapacity()) return null;
         val definitions = plugin.getDefinitions().getActive();
         if (definitions == null || !definitions.getMobs().containsKey(type)) return null;
         if (level != null && (!Double.isFinite(level) || level <= 0 || level > Float.MAX_VALUE)) {
@@ -134,7 +133,7 @@ public final class MobService implements Listener, AutoCloseable {
         } catch (IllegalStateException failure) {
             active.remove(snapshot.getUuid(), mob);
             mob.remove();
-            if ("LEDGER_BUSY".equals(failure.getMessage()) || !isLedgerReady()) return null;
+            if ("LEDGER_BUSY".equals(failure.getMessage()) || "LEDGER_CAPACITY".equals(failure.getMessage()) || !isLedgerReady()) return null;
             throw failure;
         }
         instance.syncAttributes(attributes);
@@ -307,37 +306,46 @@ public final class MobService implements Listener, AutoCloseable {
         try {
             commit = active.claim(mob, snapshot, op);
         } catch (IllegalStateException busy) {
-            if (isLedgerReady()) mob.getScheduler().runDelayed(plugin, task -> claim(instance, resume), null, 2);
+            val registration = instance.getRegistration();
+            if (isLedgerReady()) mob.getScheduler().runDelayed(plugin, task -> {
+                if (instance.getRegistration() == registration && active.owns(id, mob)) claim(instance, resume);
+            }, null, 2);
             return;
         }
         if (commit == null) return;
         commit.whenCompleteAsync((won, failure) -> {
-            if (failure != null || !won || !isLedgerReady()) {
-                active.settled(id);
+            if (!op.equals(active.operation(id))) return;
+            // 调度器退役也可能只是卸载。在进入原版死亡前只能撤销预留，真正销毁由 onRemove 处理。
+            Runnable cancel = () -> active.resolve(id, op, () -> service.getLedger().writer.ready()
+                    ? service.getLedger().cancel(id, op) : CompletableFuture.completedFuture(false));
+            if (failure != null || !won || spawners != service || !isLedgerReady()) {
+                cancel.run();
                 return;
             }
-            val retired = new AtomicBoolean();
-            Runnable abandon = () -> {
-                if (retired.compareAndSet(false, true) && isLedgerReady()) {
-                    service.removed(id, op, false).whenCompleteAsync((ignored, error) -> active.settled(id));
-                }
-            };
-            if (mob.getScheduler().run(plugin, task -> {
-                if (!isLedgerReady() || !mob.isValid() || !active.owns(id, mob) || find(mob) != instance) abandon.run();
-                else resume.accept(op);
-            }, abandon) == null) abandon.run();
+            try {
+                if (mob.getScheduler().run(plugin, task -> {
+                    if (!op.equals(active.operation(id))) return;
+                    if (spawners != service || !isLedgerReady() || !mob.isValid() || !active.owns(id, mob)
+                            || find(mob) != instance) cancel.run();
+                    else resume.accept(op);
+                }, cancel) == null) cancel.run();
+            } catch (RuntimeException unavailable) {
+                cancel.run();
+                throw unavailable;
+            }
         });
     }
 
     void cancel(@NonNull MobInstance instance, @NonNull UUID op, @NonNull Runnable thaw) {
         val id = instance.getSnapshot().getUuid();
+        val registration = instance.getRegistration();
         val service = getSpawners();
         val active = service.getActiveMobs();
-        val commit = service.getLedger().cancel(id, op);
-        active.settled(id);
+        val commit = active.resolve(id, op, () -> service.getLedger().cancel(id, op));
+        if (commit == null) return;
         commit.thenAcceptAsync(ok -> {
             if (ok && isLedgerReady()) instance.getMob().getScheduler().run(plugin, task -> {
-                if (active.owns(id, instance.getMob())) thaw.run();
+                if (instance.getRegistration() == registration && active.owns(id, instance.getMob())) thaw.run();
             }, null);
         });
     }
@@ -345,9 +353,12 @@ public final class MobService implements Listener, AutoCloseable {
     void settle(@NonNull MobInstance instance, @NonNull UUID op, @Nullable EntityDeathEvent event) {
         val id = instance.getSnapshot().getUuid();
         val service = getSpawners();
-        service.getActiveMobs().remove(id, instance.getMob());
-        val commit = service.removed(id, op, event != null && !event.isCancelled());
-        commit.whenCompleteAsync((ok, failure) -> service.getActiveMobs().settled(id));
+        val active = service.getActiveMobs();
+        val commit = active.resolve(id, op, () -> {
+            active.remove(id, instance.getMob());
+            return service.removed(id, op, event != null && !event.isCancelled());
+        });
+        if (commit == null) return;
         if (event == null || event.isCancelled()) return;
         try {
             instance.finishDamage();
@@ -369,7 +380,7 @@ public final class MobService implements Listener, AutoCloseable {
     public void onAdd(@NonNull EntityAddToWorldEvent event) {
         if (!(event.getEntity() instanceof Mob entity)) return;
         val instance = NmsAccess.find(entity);
-        if (instance == null) prepare(entity);
+        if (instance == null || instance.isDetached()) prepare(entity);
         else if (getSpawners().getActiveMobs().add(entity, instance.getSnapshot(), instance)) getSpawners().loaded(entity);
         else discard(entity, 1);
     }
@@ -393,23 +404,29 @@ public final class MobService implements Listener, AutoCloseable {
         val active = service.getActiveMobs();
         boolean destroyed = NmsAccess.destroyed(entity);
         synchronized (active) {
-            if (active.remove(id, entity) && isLedgerReady()) {
-                if (destroyed) service.removed(id, null, false);
-                else service.getLedger().loaded(id, false);
+            if (active.remove(id, entity) && isLedgerReady() && (instance == null || !instance.isResuming())) {
+                val op = active.operation(id);
+                if (op != null) {
+                    active.resolve(id, op, () -> destroyed ? service.removed(id, op, false) : service.getLedger().cancel(id, op));
+                } else if (destroyed) service.removed(id, null, false);
+                if (!destroyed) service.getLedger().loaded(id, false);
             }
         }
         if (instance != null) instance.retire();
     }
 
     private void prepare(@NonNull Mob old) {
-        if (NmsAccess.find(old) != null) return;
+        val instance = NmsAccess.find(old);
+        if (instance != null && !instance.isDetached()) return;
         val data = old.getPersistentDataContainer();
         if (!data.has(MobInstance.KEY)) return;
         // 等待期间也可能保存、卸载，保留原来的 AI 和无敌状态供替换实例还原。
-        if (!data.has(PAUSED)) data.set(PAUSED, PersistentDataType.BYTE,
-                (byte) ((old.isAware() ? 1 : 0) | (old.isInvulnerable() ? 2 : 0)));
-        old.setAware(false);
-        old.setInvulnerable(true);
+        if (instance == null) {
+            if (!data.has(PAUSED)) data.set(PAUSED, PersistentDataType.BYTE,
+                    (byte) ((old.isAware() ? 1 : 0) | (old.isInvulnerable() ? 2 : 0)));
+            old.setAware(false);
+            old.setInvulnerable(true);
+        }
         if (!isLedgerReady()) {
             ledgerStarted().thenRunAsync(() -> {
                 if (isLedgerReady()) old.getScheduler().run(plugin, task -> prepare(old), null);
@@ -423,7 +440,7 @@ public final class MobService implements Listener, AutoCloseable {
             val saved = MobSnapshot.decode(id, bytes);
             val service = getSpawners();
             val active = service.getActiveMobs();
-            if (!active.add(old, saved, null)) {
+            if (!active.add(old, saved, instance)) {
                 if (!service.getLedger().current(saved)) {
                     // 等到先入队的清除提交。失败时保持隔离，不能提前删掉原版实体。
                     val ledger = service.getLedger();
@@ -444,7 +461,8 @@ public final class MobService implements Listener, AutoCloseable {
             }
             CompletableFuture<Boolean> checked;
             try {
-                checked = service.getLedger().restore(saved, ByteBuffer.wrap(bytes).getInt() < 4);
+                checked = service.getLedger().restore(saved, instance == null && ByteBuffer.wrap(bytes).getInt() < 4);
+                if (instance != null) instance.register(checked);
             } catch (IllegalStateException busy) {
                 if (isLedgerReady()) old.getScheduler().runDelayed(plugin, task -> prepare(old), null, 2);
                 return;
@@ -452,13 +470,15 @@ public final class MobService implements Listener, AutoCloseable {
             checked.thenAcceptAsync(allow -> {
                 if (!isLedgerReady()) return;
                 old.getScheduler().run(plugin, task -> {
-                    if (!isLedgerReady() || !active.owns(id, old)) return;
+                    if (service != spawners || !isLedgerReady() || !active.owns(id, old)
+                            || instance != null && instance.getRegistration() != checked) return;
                     if (!allow) {
                         active.remove(id, old);
                         discard(old, 1);
                     } else if (old.getPersistentDataContainer().has(MobInstance.TEMPORARY_VEHICLE_KEY, PersistentDataType.BYTE)) {
                         discard(old, 1);
-                    } else restore(old, saved);
+                    } else if (instance != null) service.loaded(old);
+                    else restore(old, saved);
                 }, null);
             });
         } catch (RuntimeException failure) {

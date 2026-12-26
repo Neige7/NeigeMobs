@@ -99,7 +99,9 @@ params:
 
 需要保留新一批怪物时，在成功回调中调度到生成位置的区域，再调用 `spawn`。清除范围和刷怪点行为见[清除命令](getting-started.md)。备份和回退时保持世界与 `deaths.sqlite` 一致。
 
-### 1.2.0 的时序
+### 1.2.1 的时序
+
+正常卸载发生在原版死亡开始前时，撤销该次预留。即使是同一个 Java 实例，重新进入世界时也须等待存活登记核对。旧回调不能解冻新一轮预留。检查 `ledgerStatus()` 的 `lives` 和 `life-limit`，容量已满时 `spawn` 返回 `null`，已有怪物可继续恢复和结算。
 
 `MobService.isLedgerReady()` 表示账本可用，`ledgerStarted()` 可用于安排启动后的工作。回调不保证区域归属。请勿在主线程或区域线程等待 Future。
 

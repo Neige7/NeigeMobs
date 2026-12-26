@@ -9,6 +9,7 @@
 ## 清除怪物
 
 - 从 1.2.0 起检查 `/neigemobs status` 的 `ledger.ready` 和 `server-plugin:entity.LedgerWriter#submit`。区域和全局线程不得等待写库，附属在所属区域检查 `server-plugin:entity.MobInstance#isReady`。旧快照看 `server-plugin:entity.SpawnLedger#restore` 的首次接管和历史排除。缺库时核对整套备份。
+- 1.2.1 起比较 `ledger.lives` 与 `ledger.life-limit`，按[升级说明](../../../../docs/upgrading.md)运行 `:server-plugin:ledgerAudit`。源码在 `server-plugin/src/audit/java/pers/neige/mobs/entity/LedgerAudit.java`。只读检查全部世界，复核后仅生成副本。缺少维度、区块或外部存储时保留原库。
 
 - [清除命令](../../../../docs/getting-started.md)要求独立权限 `neigemobs.kill`。在目标后端核实 UUID 或 NM 定义 ID。执行前确认范围和备份，`killall` 影响本后端所有世界。附属用 `server-plugin:entity.MobService#kill`、`server-plugin:entity.MobService#killType` 和 `server-plugin:entity.MobService#killAll`，完成后再调度新一批生成。
 - 从 `server-plugin:entity.ActiveMobs#invalidate`、`server-plugin:entity.SpawnLedger#invalidate` 到 `common:common.MobSnapshot#decode` 和 `server-plugin:entity.MobService#prepare` 核对活动索引与存档标记。检查卸载、重启、重新加载和同类型新生怪物，区分已加载命中数与实际移除时间。旧占位限制见[刷新](../../../../docs/spawning.md)。

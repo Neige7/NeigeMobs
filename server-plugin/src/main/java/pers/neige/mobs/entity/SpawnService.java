@@ -32,6 +32,7 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.world.ChunkLoadEvent;
+import org.bukkit.event.world.WorldLoadEvent;
 import org.jetbrains.annotations.Nullable;
 import pers.neige.mobs.NeigeMobsPlugin;
 import pers.neige.mobs.definition.DefinitionSet;
@@ -76,11 +77,21 @@ public final class SpawnService implements Listener, AutoCloseable {
 
     SpawnService(@NonNull NeigeMobsPlugin plugin, boolean existing) {
         this.plugin = plugin;
-        ledger = new SpawnLedger(plugin.getDataFolder().toPath(), existing, plugin.getLogger());
+        ledger = new SpawnLedger(plugin.getDataFolder().toPath(), existing, plugin.getLogger(),
+                Bukkit.getWorlds().stream().map(World::getUID).toList());
         activeMobs = new ActiveMobs(ledger);
         encounters = new Encounters(plugin, this, ledger);
         Bukkit.getPluginManager().registerEvents(this, plugin);
         clock = Bukkit.getGlobalRegionScheduler().runAtFixedRate(plugin, task -> advance(), 1, 1);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void worldLoaded(@NonNull WorldLoadEvent event) {
+        val id = event.getWorld().getUID();
+        ledger.writer.started.thenRun(() -> ledger.writer.submit(128, 0, true, db -> {
+            LedgerWriter.update(db, "INSERT OR IGNORE INTO ledger_worlds VALUES(?)", id);
+            return true;
+        }));
     }
 
     private void schedule(@NonNull String id, long due) {
@@ -350,6 +361,7 @@ public final class SpawnService implements Listener, AutoCloseable {
     private @NonNull Result attempt(@NonNull DefinitionSet definitions, @NonNull String id, @NonNull Rule rule,
                                     @NonNull Location at, int players, @NonNull List<String> chain, @Nullable Encounters.Ticket ticket) {
         if (!ledger.writer.ready()) return failed(id, "LEDGER_UNAVAILABLE");
+        if (ledger.writer.atCapacity()) return failed(id, "LEDGER_CAPACITY");
         if (plugin.getDefinitions().getActive() != definitions) return new Result("RELOADED", null);
         if (!active(definitions, id, rule)) return failed(id, "DISABLED");
         if (spawning.get() != null) return failed(id, "SPAWNER_CHAIN");

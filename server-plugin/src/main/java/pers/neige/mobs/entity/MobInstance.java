@@ -88,15 +88,17 @@ public final class MobInstance {
     private boolean intercepting;
     @Getter(lombok.AccessLevel.PACKAGE) private @Nullable UUID incoming;
     private double previousHealth;
-    private @Nullable CompletableFuture<Boolean> registration;
+    @Getter(lombok.AccessLevel.PACKAGE) private @Nullable CompletableFuture<Boolean> registration;
+    @Getter(lombok.AccessLevel.PACKAGE) private boolean detached;
     private volatile boolean clearing;
     private boolean waiting;
     private boolean ended;
-    private boolean resuming;
+    @Getter(lombok.AccessLevel.PACKAGE) private boolean resuming;
     private @Nullable EntityDeathEvent death;
 
     void register(@NonNull CompletableFuture<Boolean> commit) {
         registration = commit;
+        detached = false;
     }
 
     /** 仅在所属区域读取。出生登记尚未提交或正在处理死亡时不可战斗。 */
@@ -620,6 +622,10 @@ public final class MobInstance {
     }
 
     void retire() {
+        // 区块离开跟踪范围后可能原样返回，不一定重新反序列化。
+        detached = true;
+        registration = null;
+        if (!resuming) waiting = false;
         variables.save();
         if (encounter != null) encounter.retire();
         if (navigator != null) stopNavigation();

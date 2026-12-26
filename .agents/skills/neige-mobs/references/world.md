@@ -8,6 +8,8 @@
 
 ## 奖励核对
 
+- 1.2.1 起用 `server-plugin:entity.ActiveMobs#resolve` 核对死亡操作 ID，普通卸载在派发前撤销预留。检查 `server-plugin:entity.MobService#prepare` 的两条路径，区块恢复既可能重建实例也可能复用对象。写锁下并发清除，验证同一个体只结算一次，卸载期间按 UUID 清除后不能重新激活。
+
 - [装备和掉落](../../../../docs/loot.md)的物品 ID 先在 NeigeItems 中验证。`server-plugin:entity.MobItems#equip` 负责穿戴。`server-plugin:entity.MobService#dying` 可取消死亡，`server-plugin:entity.MobService#settle` 在预留确认后结算，账本提交成功才调度额外奖励。
 - `drop-tables/` 下的[补给表](../../../../server-plugin/src/main/resources/drop-tables/sentry.yml)按相等权重抽一次，抽到 `nothing` 不重抽。检查 `server-plugin:entity.MobItems#roll` 与 `server-plugin:entity.MobItems#plan`。经验球追加到死亡处，保留原版奖励。验证分支时在隔离服用单一候选固定结果。
 - 给 `weighted` 表的每个候选在 `type` 旁写 `weight`，默认 1，0 跳过。旧的 `params.weights` 不与新写法混用。`weight`、`chance`、`amount` 支持 [NI Evaluator](../../../../docs/state-and-variables.md#evaluator)，注意先抽后判概率，数量只算一次。确认零权重、空结果、越界数量、取消死亡和重复回调。

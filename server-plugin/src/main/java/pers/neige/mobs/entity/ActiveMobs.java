@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
@@ -29,7 +30,7 @@ final class ActiveMobs {
     }
 
     record Batch(@NonNull List<Mob> targets, @NonNull CompletableFuture<Boolean> committed) {}
-    private record Claim(@NonNull String type, @NonNull CompletableFuture<Void> settled) {}
+    private record Claim(@NonNull String type, @NonNull UUID operation, @NonNull CompletableFuture<Void> settled) {}
 
     private final @NonNull SpawnLedger ledger;
     private final @NonNull Map<UUID, Entry> byId = new LinkedHashMap<>();
@@ -68,7 +69,7 @@ final class ActiveMobs {
         val entries = byType.get(entry.type);
         entries.remove(entry);
         if (entries.isEmpty()) byType.remove(entry.type);
-        return !entry.pending && !claims.containsKey(id);
+        return !entry.pending;
     }
 
     synchronized boolean owns(@NonNull UUID id, @NonNull Mob mob) {
@@ -83,14 +84,28 @@ final class ActiveMobs {
             throw new IllegalStateException("CLEAR_PENDING");
         }
         val result = ledger.claim(snapshot, op);
-        claims.put(id, new Claim(snapshot.getType(), new CompletableFuture<>()));
+        claims.put(id, new Claim(snapshot.getType(), op, new CompletableFuture<>()));
         return result;
     }
 
-    void settled(@NonNull UUID id) {
-        Claim claim;
-        synchronized (this) { claim = claims.remove(id); }
-        if (claim != null) claim.settled.complete(null);
+    synchronized @Nullable UUID operation(@NonNull UUID id) {
+        val claim = claims.get(id);
+        return claim == null ? null : claim.operation;
+    }
+
+    // 同一操作只有一个收尾者。取消或结算入队后，后续恢复、清除按同一队列的顺序执行。
+    @Nullable CompletableFuture<Boolean> resolve(@NonNull UUID id, @NonNull UUID op,
+                                                 @NonNull Supplier<CompletableFuture<Boolean>> enqueue) {
+        Claim claim = null;
+        try {
+            synchronized (this) {
+                if (!op.equals(operation(id))) return null;
+                claim = claims.remove(id);
+                return enqueue.get();
+            }
+        } finally {
+            if (claim != null) claim.settled.complete(null);
+        }
     }
 
     // 先取得预留的死亡先完成。等待期间不持锁，不阻塞线程。
@@ -98,6 +113,7 @@ final class ActiveMobs {
         CompletableFuture<?> waiting;
         Object scope = id != null ? id : type == null ? "" : type;
         synchronized (this) {
+            if (!ledger.writer.ready()) throw new IllegalStateException("LEDGER_UNAVAILABLE");
             if (id != null) {
                 val claim = claims.get(id);
                 waiting = claim == null ? null : claim.settled;
@@ -112,6 +128,7 @@ final class ActiveMobs {
         }
         return waiting.thenApplyAsync(ignored -> {
             synchronized (this) {
+                if (!clearing.containsKey(scope)) throw new IllegalStateException("NOT_LOADED");
                 clearing.compute(scope, (key, count) -> count == 1 ? null : count - 1);
                 return mark(encounters, id, type);
             }
@@ -132,8 +149,15 @@ final class ActiveMobs {
         return new Batch(targets, committed);
     }
 
-    synchronized void clear() {
-        byId.clear();
-        byType.clear();
+    void clear() {
+        List<Claim> pending;
+        synchronized (this) {
+            byId.clear();
+            byType.clear();
+            pending = List.copyOf(claims.values());
+            claims.clear();
+            clearing.clear();
+        }
+        for (val claim : pending) claim.settled.completeExceptionally(new IllegalStateException("NOT_LOADED"));
     }
 }

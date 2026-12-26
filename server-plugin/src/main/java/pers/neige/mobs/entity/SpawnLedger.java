@@ -49,7 +49,14 @@ final class SpawnLedger implements AutoCloseable {
     private int exceptions;
 
     SpawnLedger(@NonNull Path folder, boolean existing, @NonNull Logger logger) {
-        writer = new LedgerWriter(folder, existing, logger, (db, create) -> load(db, create, logger));
+        this(folder, existing, logger, List.of());
+    }
+
+    SpawnLedger(@NonNull Path folder, boolean existing, @NonNull Logger logger, @NonNull List<UUID> worlds) {
+        writer = new LedgerWriter(folder, existing, logger, (db, create) -> {
+            load(db, create, logger);
+            for (val world : worlds) update(db, "INSERT OR IGNORE INTO ledger_worlds VALUES(?)", world);
+        });
         writer.start();
     }
 
@@ -61,6 +68,7 @@ final class SpawnLedger implements AutoCloseable {
                 version = rows.getInt(1);
             }
             if (version != 0 && version != 4) throw new SQLException("UNKNOWN_LEDGER " + version);
+            sql.execute("CREATE TABLE IF NOT EXISTS ledger_worlds (world TEXT PRIMARY KEY) WITHOUT ROWID");
             if (version == 0) {
                 sql.execute("CREATE TABLE mob_lives(hi INTEGER,lo INTEGER,mob TEXT NOT NULL,generation TEXT NOT NULL,"
                         + "claim TEXT,PRIMARY KEY(hi,lo))");
@@ -188,7 +196,7 @@ final class SpawnLedger implements AutoCloseable {
         if (reservation != null && reservation.done || slots.containsKey(id)) throw new IllegalStateException("DUPLICATE_CONFIRM");
         if (!current(mob)) return CompletableFuture.completedFuture(false);
         val slot = reservation == null ? null : reservation.slot;
-        val result = writer.submit(1024 + (change == null ? 0 : change.bytes()), 0, false, db -> {
+        val result = writer.birth(1024 + (change == null ? 0 : change.bytes()), db -> {
             insert(db, mob);
             if (slot != null) update(db, "INSERT INTO occupants VALUES(?,?,?,?,?,?,?)", id.getMostSignificantBits(),
                     id.getLeastSignificantBits(), slot.point.world, slot.point.id, slot.group.id, slot.cost, mob.getType());
@@ -223,6 +231,7 @@ final class SpawnLedger implements AutoCloseable {
             if (!old || !legacy || update(db, "INSERT OR IGNORE INTO legacy_seals SELECT ?,?,0 "
                     + "WHERE NOT EXISTS (SELECT 1 FROM deaths WHERE hi=? AND lo=?)", hi, lo, hi, lo) != 1) return false;
             insert(db, mob);
+            writer.adopted();
             if (identify) update(db, "UPDATE occupants SET mob=? WHERE hi=? AND lo=?", mob.getType(), hi, lo);
             return true;
         });
@@ -257,6 +266,7 @@ final class SpawnLedger implements AutoCloseable {
         val result = writer.submit(512 + (change == null ? 0 : change.bytes()), op == null ? 0 : -1, true, db -> {
             int deleted = update(db, "DELETE FROM mob_lives WHERE hi=? AND lo=? AND claim IS ?", hi, lo, op);
             if (deleted == 0 && op != null) throw new SQLException("LOST_CLAIM " + id);
+            writer.release(deleted);
             if (slot != null) {
                 update(db, "DELETE FROM occupants WHERE hi=? AND lo=?", hi, lo);
                 if (expires > 0) update(db, "INSERT INTO cooldowns VALUES(?,?,?) ON CONFLICT(world,point)"
@@ -289,6 +299,7 @@ final class SpawnLedger implements AutoCloseable {
             if (id != null) {
                 long hi = id.getMostSignificantBits(), lo = id.getLeastSignificantBits();
                 int deleted = update(db, "DELETE FROM mob_lives WHERE hi=? AND lo=?", hi, lo);
+                writer.release(deleted);
                 if (deleted == 0 && legacy) {
                     if (knownSlot) update(db, "INSERT OR IGNORE INTO legacy_seals VALUES(?,?,0)", hi, lo);
                     else {

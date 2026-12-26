@@ -29,6 +29,7 @@ final class LedgerWriter implements AutoCloseable {
     private record Job(@NonNull Work work, int bytes, long since, @NonNull CompletableFuture<Boolean> result) {}
     private static final int LIMIT = 8192;
     private static final int BYTES = 16 << 20;
+    static final int LIFE_LIMIT = 1 << 20;
     private final @NonNull ArrayBlockingQueue<Job> queue = new ArrayBlockingQueue<>(LIMIT);
     private final @NonNull Logger logger;
     private final @NonNull Thread thread;
@@ -45,6 +46,9 @@ final class LedgerWriter implements AutoCloseable {
     private volatile int peak;
     private int bytes;
     private int claims;
+    // 含已受理的新生。旧怪接管不受上限影响，删除只有在提交后才腾出名额。
+    private volatile long lives;
+    private int released;
     private volatile long rejected;
     private long cursor;
 
@@ -60,6 +64,35 @@ final class LedgerWriter implements AutoCloseable {
 
     boolean ready() {
         return started.isDone() && !failed && !stopped;
+    }
+
+    boolean atCapacity() {
+        return lives >= LIFE_LIMIT;
+    }
+
+    synchronized @NonNull CompletableFuture<Boolean> birth(int size, @NonNull Work work) {
+        if (atCapacity()) {
+            rejected++;
+            throw new IllegalStateException("LEDGER_CAPACITY");
+        }
+        val result = submit(size, 0, false, work);
+        lives++;
+        return result;
+    }
+
+    synchronized void adopted() {
+        lives++;
+    }
+
+    // 仅账本线程调用。
+    void release(int rows) {
+        released += rows;
+    }
+
+    private synchronized void committed(int total) {
+        lives -= released;
+        released = 0;
+        bytes -= total;
     }
 
     synchronized @NonNull CompletableFuture<Boolean> submit(int size, int claimDelta, boolean required, @NonNull Work work) {
@@ -87,6 +120,8 @@ final class LedgerWriter implements AutoCloseable {
         result.addProperty("bytes", bytes);
         result.addProperty("peak", peak);
         result.addProperty("claims", claims);
+        result.addProperty("lives", lives);
+        result.addProperty("life-limit", LIFE_LIMIT);
         result.addProperty("rejected", rejected);
         result.addProperty("last-batch", batchSize);
         result.addProperty("commit-nanos", commitNanos);
@@ -125,13 +160,22 @@ final class LedgerWriter implements AutoCloseable {
                         }
                     }
                     load.load(db, create);
+                    try (val rows = sql.executeQuery("SELECT COUNT(*) FROM mob_lives")) {
+                        rows.next();
+                        lives = rows.getLong(1);
+                    }
                     db.commit();
                     sweep = true;
                     started.complete(null);
                     long warned = 0;
+                    boolean nearLimit = false;
                     int batches = 0;
                     while (!stopped || !queue.isEmpty()) {
                         if (failed) throw new SQLException("LEDGER_OVERFLOW");
+                        if (!nearLimit && lives >= LIFE_LIMIT * 9 / 10) {
+                            nearLimit = true;
+                            logger.warning("存活登记接近出生上限 " + lives + "/" + LIFE_LIMIT + "，请停服核对世界存档");
+                        } else if (lives < LIFE_LIMIT * 8 / 10) nearLimit = false;
                         if (warned != rejected) {
                             warned = rejected;
                             logger.warning("账本已拒绝请求 " + warned);
@@ -139,6 +183,7 @@ final class LedgerWriter implements AutoCloseable {
                         if ((sweep || pruneLegacy || !obsolete.isEmpty()) && (queue.isEmpty() || batches >= 16)) {
                             collect(db);
                             db.commit();
+                            committed(0);
                             batches = 0;
                             continue;
                         }
@@ -164,7 +209,7 @@ final class LedgerWriter implements AutoCloseable {
                         commitNanos = System.nanoTime() - start;
                         batchSize = batch.size();
                         oldest = 0;
-                        synchronized (this) { bytes -= total; }
+                        committed(total);
                         for (int i = 0; i < batch.size(); i++) batch.get(i).result.complete(results[i]);
                         batch.clear();
                     }
@@ -200,8 +245,10 @@ final class LedgerWriter implements AutoCloseable {
     private void collect(@NonNull Connection db) throws SQLException {
         val old = obsolete.peek();
         if (old != null) {
-            if (update(db, "DELETE FROM mob_lives WHERE rowid IN (SELECT rowid FROM mob_lives "
-                    + "WHERE mob=? AND generation=? LIMIT 512)", old.type, old.generation) < 512) obsolete.remove();
+            int rows = update(db, "DELETE FROM mob_lives WHERE rowid IN (SELECT rowid FROM mob_lives "
+                    + "WHERE mob=? AND generation=? LIMIT 512)", old.type, old.generation);
+            release(rows);
+            if (rows < 512) obsolete.remove();
             return;
         }
         if (pruneLegacy) {
@@ -220,9 +267,9 @@ final class LedgerWriter implements AutoCloseable {
             sweep = false;
             return;
         }
-        update(db, "DELETE FROM mob_lives WHERE rowid>? AND rowid<=? AND generation<>COALESCE("
+        release(update(db, "DELETE FROM mob_lives WHERE rowid>? AND rowid<=? AND generation<>COALESCE("
                 + "(SELECT value FROM generations WHERE mob=mob_lives.mob),(SELECT value FROM generations WHERE mob=''),?)",
-                cursor, last, pers.neige.mobs.common.MobSnapshot.INITIAL_GENERATION);
+                cursor, last, pers.neige.mobs.common.MobSnapshot.INITIAL_GENERATION));
         cursor = last;
     }
 

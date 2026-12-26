@@ -67,19 +67,27 @@ public final class Encounters {
             val key = row.getKey();
             val state = JSON.fromJson(row.getValue(), Progress.class);
             // 占位释放已提交、遭遇进度尚未保存时中断，重启后不能继续等待旧成员。
-            boolean changed = state.normal.removeIf(id -> ledger.slot(id) == null);
-            if (state.elite != null && ledger.slot(state.elite) == null) {
-                state.elite = null;
-                changed = true;
-            }
-            if (changed) {
-                val change = change(key, state);
+            val change = prune(key, state, id -> ledger.slot(id) == null);
+            if (change != null) {
                 change.write(db);
                 row.setValue(change.json());
             }
             state.normal.forEach(member -> ledger.owners.put(member, key));
             if (state.elite != null) ledger.owners.put(state.elite, key);
         }
+    }
+
+    static @Nullable Change prune(@NonNull String key, @NonNull String json, @NonNull Predicate<UUID> missing) {
+        return prune(key, JSON.fromJson(json, Progress.class), missing);
+    }
+
+    private static @Nullable Change prune(@NonNull String key, @NonNull Progress state, @NonNull Predicate<UUID> missing) {
+        boolean changed = state.normal.removeIf(missing);
+        if (state.elite != null && missing.test(state.elite)) {
+            state.elite = null;
+            changed = true;
+        }
+        return changed ? change(key, state) : null;
     }
 
     private @NonNull String key(@NonNull String id, @NonNull UUID owner) {

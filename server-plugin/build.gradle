@@ -1,2 +1,18 @@
 apply from: rootProject.file('gradle/server-dependencies.gradle')
 sourceSets.main.java.srcDir 'src/modern/java'
+
+// 仅停服工具使用 26.3 的 NBT 读取器，读取两个平台的存档，不随插件打包。
+sourceSets {
+    audit {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += compileClasspath
+        annotationProcessorPath = configurations.annotationProcessor
+    }
+}
+tasks.named('check') { dependsOn 'auditClasses' }
+tasks.register('ledgerAudit', JavaExec) {
+    group = 'verification'
+    mainClass = 'pers.neige.mobs.entity.LedgerAudit'
+    classpath = sourceSets.audit.runtimeClasspath
+    workingDir = rootProject.projectDir
+}

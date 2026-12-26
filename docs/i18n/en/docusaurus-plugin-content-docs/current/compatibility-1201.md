@@ -1,14 +1,14 @@
 # Installation and compatibility across versions
 
-The table shows the [GitHub Release](https://github.com/Neige7/NeigeMobs/releases) filenames for 1.2.0. For a different release, match the Minecraft version and component names, keeping all NeigeMobs components on that release. Install a compatible full copy of NeigeItems on every backend. See [Getting started](getting-started.md) for database setup.
+The table shows the [GitHub Release](https://github.com/Neige7/NeigeMobs/releases) filenames for 1.2.1. For a different release, match the Minecraft version and component names, keeping all NeigeMobs components on that release. Install a compatible full copy of NeigeItems on every backend. See [Getting started](getting-started.md) for database setup.
 
 | Environment | Release asset | Destination |
 | --- | --- | --- |
-| 26.3 · Paper / Folia | `NeigeMobs-MC26.3-ServerPlugin-Paper-Folia-v1.2.0.jar` | Backend `plugins/` |
-| 26.3 · NeoForge 26.3.0.117 | `NeigeMobs-MC26.3-ClientMod-NeoForge-v1.2.0.jar` | Optional client `mods/` |
-| 1.20.1 · Paper build 117 | `NeigeMobs-MC1.20.1-ServerPlugin-Paper-v1.2.0.jar` | Backend `plugins/` |
-| 1.20.1 · Forge 47.3.0, 47.4.1 | `NeigeMobs-MC1.20.1-ClientMod-Forge-v1.2.0.jar` | Optional client `mods/` |
-| Velocity | `NeigeMobs-Velocity-ProxyPlugin-v1.2.0.jar` | Proxy `plugins/` |
+| 26.3 · Paper / Folia | `NeigeMobs-MC26.3-ServerPlugin-Paper-Folia-v1.2.1.jar` | Backend `plugins/` |
+| 26.3 · NeoForge 26.3.0.117 | `NeigeMobs-MC26.3-ClientMod-NeoForge-v1.2.1.jar` | Optional client `mods/` |
+| 1.20.1 · Paper build 117 | `NeigeMobs-MC1.20.1-ServerPlugin-Paper-v1.2.1.jar` | Backend `plugins/` |
+| 1.20.1 · Forge 47.3.0, 47.4.1 | `NeigeMobs-MC1.20.1-ClientMod-Forge-v1.2.1.jar` | Optional client `mods/` |
+| Velocity | `NeigeMobs-Velocity-ProxyPlugin-v1.2.1.jar` | Proxy `plugins/` |
 | MySQLSaferModified | `MySQLSaferModified-1.2.7.jar` | Each backend `plugins/` |
 
 Use Java 25 for the 26.3 backend and client, Java 17 for 1.20.1, and Java 25 for Velocity in either setup. Install the proxy plugin only on Velocity. Use separate worlds and databases for the two Minecraft versions. NeigeMobs does not convert game protocols or world data.

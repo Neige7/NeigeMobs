@@ -11,6 +11,7 @@
 | `PERMISSION_REQUIRED` | 状态查询需要 `neigemobs.status`，清除怪物需要 `neigemobs.kill`，检查和重载需要 `neigemobs.admin`。 |
 | `INVALID_TARGET`、`KILL_FAILED` | 前者检查完整 UUID 或命名空间定义 ID。后者先查后端日志、`deaths.sqlite` 写权限和磁盘空间。清除标记可能已经提交，重试前确认是否有新生成的怪物。 |
 | `LEDGER_UNAVAILABLE`、`LEDGER_BUSY` | 查看 `/neigemobs status` 的 `ledger`。关注 `ready`、`failed`、队列长度 `queued`、最老请求耗时 `oldest-ms`、拒绝次数 `rejected` 和预留数 `claims`。积压时减少生成和清除，排查外部写锁和磁盘。失败后停服检查成套备份，修复后重启，勿手动清空表。 |
+| `LEDGER_CAPACITY` | 存活登记达到新生上限。先等结算及后台回收完成，再查看 `ledger.lives` 和 `ledger.life-limit`。异常关服后持续偏高时[停服核对完整存档](upgrading.md)。 |
 | `PLAYER_OR_PERMISSION_REQUIRED` | 以持有 `neigemobs.spawn` 权限的玩家执行生成命令。 |
 
 ## 找到报错的 YAML

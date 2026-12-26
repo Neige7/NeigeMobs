@@ -123,6 +123,89 @@ class SpawnLedgerTest {
     }
 
     @Test
+    void unloadEnqueuesCancellationBeforeTheNextLookup(@TempDir @NonNull Path folder) throws Exception {
+        val mob = new MobSnapshot(UUID.randomUUID(), "test:unload", 1);
+        val point = new SpawnLedger.Key(UUID.randomUUID(), "test:point");
+        try (val ledger = open(folder);
+             val db = DriverManager.getConnection("jdbc:sqlite:" + folder.resolve("deaths.sqlite"));
+             val sql = db.createStatement()) {
+            ledger.birth(mob, ledger.reserve(new SpawnLedger.Slot(point, point, 1), 1, 0), null).join();
+            val op = UUID.randomUUID();
+            sql.execute("BEGIN IMMEDIATE");
+            val claim = ledger.claim(mob, op);
+            ledger.loaded(mob.getUuid(), false);
+            val cancel = ledger.cancel(mob.getUuid(), op);
+            val restore = ledger.restore(mob, false);
+            assertFalse(claim.isDone());
+            assertFalse(cancel.isDone());
+            assertFalse(restore.isDone());
+            assertEquals(new SpawnLedger.Usage(0, 0, 1), ledger.usage(point));
+            sql.execute("ROLLBACK");
+            assertTrue(restore.get(5, TimeUnit.SECONDS));
+            ledger.loaded(mob.getUuid(), true);
+            assertEquals(new SpawnLedger.Usage(0, 1, 0), ledger.usage(point));
+            assertEquals(0, ledger.writer.status().get("claims").getAsInt());
+        }
+    }
+
+    @Test
+    void reconciliationDoesNotCreditKillsOrReleaseOtherEncounterMembers() {
+        val orphan = UUID.randomUUID();
+        val survivor = UUID.randomUUID();
+        val elite = UUID.randomUUID();
+        val room = "{\"id\":\"test:room\",\"kills\":3,\"normal\":[\"" + survivor + "\",\"" + orphan + "\"],\"elite\":\"" + elite + "\"}";
+        assertNull(Encounters.prune("room", room, ignored -> false));
+        val change = Encounters.prune("room", room, java.util.Set.of(orphan, elite)::contains);
+        assertNotNull(change);
+        assertTrue(change.tracking());
+        val json = com.google.gson.JsonParser.parseString(change.json()).getAsJsonObject();
+        assertEquals(3, json.get("kills").getAsInt());
+        assertFalse(json.has("elite"));
+        assertEquals(1, json.getAsJsonArray("normal").size());
+        assertEquals(survivor.toString(), json.getAsJsonArray("normal").get(0).getAsString());
+        assertFalse(Encounters.prune("room", change.json(), survivor::equals).tracking());
+    }
+
+    @Test
+    void concurrentBirthsCannotExceedCapacityAndClearsFreeItOnlyOnCommit(@TempDir @NonNull Path folder) throws Exception {
+        val pool = Executors.newFixedThreadPool(16);
+        try (val ledger = open(folder);
+             val db = DriverManager.getConnection("jdbc:sqlite:" + folder.resolve("deaths.sqlite"));
+             val sql = db.createStatement()) {
+            val existing = new MobSnapshot(UUID.randomUUID(), "test:existing", 1);
+            ledger.birth(existing, null, null).join();
+            // 模拟旧登记已占用名额，只留下最后一个新生名额。
+            for (int i = 1; i < LedgerWriter.LIFE_LIMIT - 1; i++) ledger.writer.adopted();
+            val gate = new CountDownLatch(1);
+            val futures = new ArrayList<Future<Boolean>>();
+            for (int i = 0; i < 64; i++) futures.add(pool.submit(() -> {
+                gate.await();
+                try {
+                    return ledger.birth(new MobSnapshot(UUID.randomUUID(), "test:mob", 1), null, null).join();
+                } catch (IllegalStateException full) {
+                    assertEquals("LEDGER_CAPACITY", full.getMessage());
+                    return false;
+                }
+            }));
+            gate.countDown();
+            int won = 0;
+            for (val future : futures) if (future.get(5, TimeUnit.SECONDS)) won++;
+            assertEquals(1, won);
+            assertTrue(ledger.restore(existing, false).join());
+            sql.execute("BEGIN IMMEDIATE");
+            val clear = ledger.invalidate(existing.getUuid(), null, List.of());
+            val fresh = new MobSnapshot(UUID.randomUUID(), "test:fresh", 1);
+            assertThrows(IllegalStateException.class, () -> ledger.birth(fresh, null, null));
+            sql.execute("ROLLBACK");
+            assertTrue(clear.get(5, TimeUnit.SECONDS));
+            assertTrue(ledger.birth(fresh, null, null).join());
+            assertEquals(LedgerWriter.LIFE_LIMIT, ledger.writer.status().get("lives").getAsInt());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     void sweepsOnlyTheOldGenerationInBatches(@TempDir @NonNull Path folder) throws Exception {
         try (val ledger = open(folder)) {
             for (int i = 0; i < 1025; i++) ledger.birth(new MobSnapshot(UUID.randomUUID(), "test:old", 1), null, null);

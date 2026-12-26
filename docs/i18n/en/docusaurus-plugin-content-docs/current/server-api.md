@@ -99,7 +99,9 @@ Success means the ledger transaction has committed and loaded targets have been 
 
 To keep a new wave, schedule its `spawn` calls on the destination region from a successful completion callback. See the [commands](getting-started.md) for scope and spawner behavior. Back up and restore worlds together with `deaths.sqlite`.
 
-### Timing in 1.2.0
+### Timing in 1.2.1
+
+An ordinary unload before vanilla death starts cancels that claim. Wait for registration checks on re-entry even if the server reuses the same Java object. A stale callback cannot release a newer claim. Check `lives` and `life-limit` in `ledgerStatus()`. At capacity, `spawn` returns `null` while existing mobs can still recover and settle.
 
 `MobService.isLedgerReady()` reports availability. Use `ledgerStarted()` to arrange work after startup. Callbacks have no region guarantee. Never wait on futures on a tick thread.
 

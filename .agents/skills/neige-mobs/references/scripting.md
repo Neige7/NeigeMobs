@@ -1,5 +1,12 @@
 # 脚本与变量
 
+## 内置节点不足时怎么选
+
+- 多个输入共同决定是否触发、选谁或调用哪个技能时，把缺少的判断写进对应的 JS 条件、选择器、过滤器或动作。用 `ctx.cast` 复用已有技能。[同步结算和濒死](../../../../docs/combat-events.md)可用只读 JS 条件，修改伤害或复活仍用该事件允许的原生动作。
+- [刷怪点条件](../../../../docs/spawning.md)在生成前判断，此时没有施法者。用 `ctx.spawnLevel` 读最终等级，区分 `ctx.players` 为 0 和无法计数的 `null`。只需计算数值时，先核对字段是否支持下方的 NI Evaluator，其 `js:` 表达式具有完整服务端权限。
+- 高频筛选参考[警戒犬](../../../../examples/ai/mobs/watchdog.yml)，先用 `entity-type` 排除无关候选，再用 JS 按是否已锁定目标选择不同血线。与候选无关的判断放到外层条件，只声明用到的 `inputs`。查 `server-plugin:combat.HurtSkills#matches` 的过滤顺序。
+- 默认 JS 复用编译后的函数，每次调用仍需构造快照。先用 `/neigemobs check` 检查编译，再在隔离服验证命中、拒绝和缺值。评估高频逻辑时固定怪物数、候选数和触发频率，对比改动前后的每刻耗时，检查是否出现 `JS_BUSY`。
+
 ## 执行上下文
 
 - [NI Evaluator](../../../../docs/state-and-variables.md#evaluator) 查 `server-plugin:definition.DynamicValue#compile`、`server-plugin:definition.DynamicValue#context` 和 `server-plugin:definition.DefinitionCompiler#dynamicNumber`。怪物等级写 `<level>` 或 `js: global.level`，`level()` 是 NI 的玩家函数。显式输入用 `<input-名字>` 或 `global.inputs.get("名字")`，在 JS 节点中通过 `type: evaluator` 输入向 `ctx.read` 提供标量。只用可信配置，检查 `full-java-access` 清单，离线预演不执行 NI 求值。

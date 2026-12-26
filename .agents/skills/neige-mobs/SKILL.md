@@ -24,7 +24,9 @@ Use the user's language. For an English request, follow the relevant manual link
 | [Spawners, equipment and drops](references/world.md) | [Spawning](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/spawning.md) · [Loot](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/loot.md) |
 | [Build, check and diagnose](references/verify.md) | [Sources](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/source-guide.md) · [Troubleshooting](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/troubleshooting.md) |
 
-Confirm the Minecraft version and backend before choosing an example. Resolve `server-plugin:definition.DefinitionStore#preview` under `pers.neige.mobs` in this checkout. Check the corresponding loader, node contract and caller before changing behavior. Prefer declarative bindings and small API scripts for custom branches. Keep combat on the server and make visuals optional. If only a release is available, use its manual and flag any unverified source details.
+Confirm the Minecraft version and backend before choosing an example. Resolve `server-plugin:definition.DefinitionStore#preview` under `pers.neige.mobs` in this checkout. Check the corresponding loader, node contract and caller before changing behavior. Keep combat on the server and make visuals optional. If only a release is available, use its manual and flag any unverified source details.
+
+Start with built-in YAML nodes. If they cannot express the requested behavior or require many repeated branches, follow the [scripting guide](references/scripting.md) and write the missing logic in [JavaScript](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/javascript.md) even if the user did not mention JS. Prefer `type: js` with the default `mode: api`. Reuse named skills and apply cheap native filters before running JS per candidate. Measure frequent calls under representative load before claiming a speedup.
 
 Return file paths, an explicit replacement or insertion point, and checks for both activation and rejection. Distinguish static validation from a live run. To check this skill in a checkout, run `python -B .agents/skills/neige-mobs/scripts/check_sources.py` from the project root.
 
@@ -48,6 +50,7 @@ Return file paths, an explicit replacement or insertion point, and checks for bo
 | 构建、检查、定位错误和维护手册 | [verify](references/verify.md) |
 
 1. 在检出的 NeigeMobs 根目录查 `gradle.properties`、对应模块和 `server-plugin/src/main/resources/`。符号 `模块:包.类#成员` 相对 `pers.neige.mobs`。例如 `server-plugin:definition.DefinitionStore#preview` 指向 `server-plugin/src/main/java/pers/neige/mobs/definition/DefinitionStore.java` 的 `preview`。平台差异看 `server-plugin/src/modern/java` 与 `server-1201/src/main/java`。
-2. 配置时先用 `/neigemobs describe` 确认节点类别、参数和事件。保留现有 ID，用明确的 YAML 组织触发器、选择器、输入和独立技能，复杂判断交给默认权限 JS。NeigeItems 负责物品，NeigeEngine 提供可选表现，战斗结算由服务端决定。
-3. 给出文件路径、插入位置或完整替换文件。字段使用 kebab-case，配置项逐项附单行中文注释。先检查再重载，写清触发方式、不应触发的反例及还原办法。确认实际效果时分开说明静态检查、预演和隔离服实测的结果。
-4. 更新本技能后从仓库根执行 `python -B .agents/skills/neige-mobs/scripts/check_sources.py`，核对源码引用、手册、配置目录和示例。
+2. 配置时先用 `/neigemobs describe` 确认节点类别、参数和事件。保留现有 ID，用 YAML 组织触发器、选择器、输入和独立技能。NeigeItems 负责物品，NeigeEngine 提供可选表现，战斗结算由服务端决定。
+3. **内置节点无法表达需求，或需要大量重复分支时，主动按[脚本指引](references/scripting.md)编写 JS 补足逻辑，无需用户点名 JS。** 优先用 `type: js` 的默认 `mode: api`，复用已有技能。逐候选执行 JS 前先用低成本原生过滤器缩小范围。高频逻辑在代表性负载下实测后再判断性能收益。
+4. 给出文件路径、插入位置或完整替换文件。字段使用 kebab-case，配置项逐项附单行中文注释。先检查再重载，写清触发方式、不应触发的反例及还原办法。确认实际效果时分开说明静态检查、预演和隔离服实测的结果。
+5. 更新本技能后从仓库根执行 `python -B .agents/skills/neige-mobs/scripts/check_sources.py`，核对源码引用、手册、配置目录和示例。

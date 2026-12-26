@@ -6,3 +6,11 @@ initial-release:
   summary: "首次公开发行。请按游戏版本选择服务端插件和可选客户端 Mod。无需手动迁移。"
   # 仅提示版本信息，无需导出迁移指导。
   critical: false
+# 1.20.1 客户端的 Forge 兼容性修复。
+forge-channel:
+  # 本条提示对应的发布版本。
+  version: "1.0.1"
+  # 提醒受影响的玩家更新客户端 Mod。
+  summary: "修复 1.20.1 客户端在 Forge 47.3.0 上启动失败的问题。请更新客户端 Mod，无需手动迁移。"
+  # 仅提示版本信息，无需导出迁移指导。
+  critical: false

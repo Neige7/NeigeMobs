@@ -9,7 +9,7 @@ Use **Assets** on [GitHub Releases](https://github.com/Neige7/NeigeMobs/releases
 | Minecraft | Backend | Java | Optional client |
 | --- | --- | --- | --- |
 | 26.3 | Paper or Folia | 25 | NeoForge 26.3.0.117 |
-| 1.20.1 | Paper | 17 | Forge 47.4.1 |
+| 1.20.1 | Paper | 17 | Forge 47.4.1 or, with NeigeMobs 1.0.1 and later, 47.3.0 |
 
 Every backend needs three plugins in `plugins/`. Check existing dependencies first so each plugin has a single copy.
 

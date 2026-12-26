@@ -1,4 +1,4 @@
-# NeigeMobs 1.0.0
+# NeigeMobs 1.0.1
 
 [简体中文](README.md) · **English**
 
@@ -20,7 +20,9 @@ Download the `ServerPlugin` for your Minecraft version from [GitHub Releases](ht
 | Minecraft | Backend | Optional client | Java for game and backend |
 | --- | --- | --- | --- |
 | 26.3 | Paper or Folia | NeoForge 26.3.0.117 | 25 |
-| 1.20.1 | Paper build 117 | Forge 47.4.1 | 17 |
+| 1.20.1 | Paper build 117 | Forge 47.3.0, 47.4.1 | 17 |
+
+If Forge 47.3.0 fails to start with a `ResourceLocation.parse` error, update the client mod to 1.0.1 or later. [No manual migration is required](docs/i18n/en/migrations/1.0.1.md).
 
 Install NeigeMobs, the separately downloaded [full NeigeItems plugin](https://github.com/Neige7/NeigeItems-Kotlin/releases) and `MySQLSaferModified-1.2.7.jar` in each backend’s `plugins/` directory. The latter is available under **Assets** on the same release and in [this repository](libs/MySQLSaferModified-1.2.7.jar). Install each dependency once. Configure the database in MySQLSaferModified. NeigeMobs requires both dependencies to be ready before it can start.
 

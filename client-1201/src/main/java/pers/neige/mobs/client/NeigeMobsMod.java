@@ -19,7 +19,9 @@ import pers.neige.mobs.common.network.ViewPacket;
 
 @Mod(HelloPacket.MOD_ID)
 public final class NeigeMobsMod {
-    private static final @NonNull ResourceLocation HELLO = ResourceLocation.parse(HelloPacket.CHANNEL);
+    // Forge 47.3.0 没有 ResourceLocation.parse，47.4.1 的实现也调用这个构造器。
+    @SuppressWarnings("removal")
+    private static final @NonNull ResourceLocation HELLO = new ResourceLocation(HelloPacket.CHANNEL);
 
     public NeigeMobsMod() {
         if (FMLEnvironment.dist != Dist.CLIENT) return;

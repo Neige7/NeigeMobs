@@ -1,14 +1,14 @@
 # 双版本安装与功能对照
 
-下表使用 [GitHub Releases](https://github.com/Neige7/NeigeMobs/releases) 的首版文件名。其他发行版按游戏版本和组件名称选择，NeigeMobs 各端使用同一发行版。每个后端另装兼容的完整 NeigeItems，数据库配置见[快速开始](getting-started.md)。
+下表以 [GitHub Releases](https://github.com/Neige7/NeigeMobs/releases) 的 1.0.1 版为例。其他发行版按游戏版本和组件名称选择，NeigeMobs 各端使用同一发行版。每个后端另装兼容的完整 NeigeItems，数据库配置见[快速开始](getting-started.md)。
 
 | 环境 | 发行文件 | 放置位置 |
 | --- | --- | --- |
-| 26.3 · Paper / Folia | `NeigeMobs-MC26.3-ServerPlugin-Paper-Folia-v1.0.0.jar` | 后端 `plugins/` |
-| 26.3 · NeoForge 26.3.0.117 | `NeigeMobs-MC26.3-ClientMod-NeoForge-v1.0.0.jar` | 可选，客户端 `mods/` |
-| 1.20.1 · Paper build 117 | `NeigeMobs-MC1.20.1-ServerPlugin-Paper-v1.0.0.jar` | 后端 `plugins/` |
-| 1.20.1 · Forge 47.4.1 | `NeigeMobs-MC1.20.1-ClientMod-Forge-v1.0.0.jar` | 可选，客户端 `mods/` |
-| Velocity | `NeigeMobs-Velocity-ProxyPlugin-v1.0.0.jar` | 代理 `plugins/` |
+| 26.3 · Paper / Folia | `NeigeMobs-MC26.3-ServerPlugin-Paper-Folia-v1.0.1.jar` | 后端 `plugins/` |
+| 26.3 · NeoForge 26.3.0.117 | `NeigeMobs-MC26.3-ClientMod-NeoForge-v1.0.1.jar` | 可选，客户端 `mods/` |
+| 1.20.1 · Paper build 117 | `NeigeMobs-MC1.20.1-ServerPlugin-Paper-v1.0.1.jar` | 后端 `plugins/` |
+| 1.20.1 · Forge 47.3.0、47.4.1 | `NeigeMobs-MC1.20.1-ClientMod-Forge-v1.0.1.jar` | 可选，客户端 `mods/` |
+| Velocity | `NeigeMobs-Velocity-ProxyPlugin-v1.0.1.jar` | 代理 `plugins/` |
 | MySQLSaferModified | `MySQLSaferModified-1.2.7.jar` | 每个后端 `plugins/` |
 
 26.3 的后端与客户端使用 Java 25，1.20.1 使用 Java 17。Velocity 两版共用，使用 Java 25。只给代理安装代理插件。两个游戏版本各用自己的世界和数据库，NeigeMobs 不转换游戏协议或世界数据。

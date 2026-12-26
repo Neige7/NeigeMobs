@@ -25,6 +25,14 @@ Every backend needs three plugins in `plugins/`. Check existing dependencies fir
 4. Start the backend first. Confirm both dependencies are enabled, then start the proxy. A clean installation creates definitions under `plugins/NeigeMobs/`. Check for version notices at the end of startup.
 5. For enhanced displays, put the matching `ClientMod` in the `mods/` directory of the game instance the player actually launches. Custom models and animations use the optional [NeigeEngine](https://github.com/Neige7/NeigeEngine/releases) and its resources. See [Client effects](client-effects.md).
 
+### bStats
+
+Since 1.2.2, Paper and Folia backends use the bStats library in NeigeItems for project `36294`. Each backend registers once at startup. Running `/neigemobs reload` does not register again. The client mod and Velocity plugin do not report statistics. NeigeMobs keeps running if statistics fail to start.
+
+When enabled, bStats periodically sends a random server identifier, player count, online mode, server name and version, NeigeMobs version, Java version, OS details and CPU core count. NeigeMobs adds no custom charts and sends no player names, player UUIDs, chat, mob definitions or death records.
+
+To opt out, set `enabled: false` in each backend's `plugins/bStats/config.yml`, preserve the other fields and restart the backend. This also affects other plugins sharing the file.
+
 ## 3. Check the installation and spawn a mob
 
 Commands below use in-game syntax. Omit the leading `/` at the console. Run `spawn` as a player in the game. See the [plugin descriptor](https://github.com/Neige7/NeigeMobs/blob/main/server-plugin/src/main/resources/plugin.yml) for commands and permissions.

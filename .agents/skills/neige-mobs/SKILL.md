@@ -3,9 +3,11 @@ name: neige-mobs
 description: 配置、开发和排查 NeigeMobs 怪物、AI、BOSS、技能、JS、刷新、掉落、可选客户端和附属 API。Use for NeigeMobs YAML, combat and scripting, server add-ons, source checks and bilingual guides on Paper/Folia 26.3 or Paper 1.20.1.
 ---
 
-# NeigeMobs 1.2.1
+# NeigeMobs 1.2.2
 
 ## English
+
+For [bStats](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/getting-started.md#bstats) in 1.2.2, check backend project `36294` and the shared setting in `plugins/bStats/config.yml`.
 
 For recovery, check the [upgrade guide](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/upgrading.md), ledger readiness and the saved world together. Allow registration and death to span ticks. Check the registration limit and audit all worlds offline before considering an orphan. Age alone cannot justify deletion.
 
@@ -25,6 +27,8 @@ Confirm the Minecraft version and backend before choosing an example. Resolve `s
 Return file paths, an explicit replacement or insertion point, and checks for both activation and rejection. Distinguish static validation from a live run. To check this skill in a checkout, run `python -B .agents/skills/neige-mobs/scripts/check_sources.py` from the project root.
 
 ## 中文
+
+1.2.2 起后端接入 [bStats](../../../docs/getting-started.md#bstats)，核对项目 ID `36294` 与 `plugins/bStats/config.yml` 中的共享开关。
 
 处理死亡或回档时，先核对[升级说明](../../../docs/upgrading.md)、登记容量和世界备份。生成登记与死亡确认可跨刻，按[刷新和掉落](references/world.md)核对卸载、预留和奖励。孤儿候选必须停服核对全部世界，不能按时间清除。
 

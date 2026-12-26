@@ -2,6 +2,10 @@
 
 This process applies from [release 1.0.0](https://github.com/Neige7/NeigeMobs/blob/main/docs/i18n/en/migrations/1.0.0.md) onward. For a fresh installation see [Getting started](getting-started.md). Treat a plugin update and a Minecraft world migration as separate operations. When changing game versions, use a separate environment and port definitions as described in [Compatibility](compatibility-1201.md).
 
+## Basic statistics in 1.2.2
+
+Backends now use [bStats](getting-started.md#bstats) under project ID `36294` and respect the existing shared setting. No manual migration is required. Mob definitions and the life ledger format are unchanged.
+
 ## Capacity and offline checks in 1.2.1
 
 No manual migration is required. An ordinary unload before vanilla death starts cancels the claim. Registration is checked again even if the server reuses the Java object. A crash before cancellation commits still leaves an unresolved claim.

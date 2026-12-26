@@ -1,4 +1,4 @@
-# NeigeMobs 1.2.1
+# NeigeMobs 1.2.2
 
 **简体中文** · [English](README.en.md)
 
@@ -22,7 +22,9 @@
 | 26.3 | Paper 或 Folia | NeoForge 26.3.0.117 | 25 |
 | 1.20.1 | Paper build 117 | Forge 47.3.0、47.4.1 | 17 |
 
-1.2.1 修复了死亡预留期间正常卸载可能丢失怪物的问题，新增[存活登记容量保护与停服核对](docs/upgrading.md)。支持[按 UUID、定义或全服清除](docs/getting-started.md#清除怪物)。[升级无需手动迁移](server-plugin/src/main/resources/migrations/1.2.1.md)。请成套备份世界和插件数据。死亡事件可能跨刻，异常中断的未决死亡按无奖励移除处理。
+1.2.2 后端通过 NeigeItems 内置的 [bStats](docs/getting-started.md#bstats) 上报基础统计，项目 ID 为 `36294`。[升级无需手动迁移](server-plugin/src/main/resources/migrations/1.2.2.md)。如需关闭，在后端 `plugins/bStats/config.yml` 中设置 `enabled: false` 并重启。此设置由多个插件共用。
+
+支持[按 UUID、定义或全服清除](docs/getting-started.md#清除怪物)和[存活登记容量保护与停服核对](docs/upgrading.md)。请成套备份世界和插件数据。死亡事件可能跨刻，异常中断的未决死亡按无奖励移除处理。
 
 在 Forge 47.3.0 上遇到 `ResourceLocation.parse` 启动错误时，请将客户端 Mod 更新至 1.0.1 或更高版本。
 

@@ -3,6 +3,7 @@
 ## 服务端
 
 - 先核对[安装](../../../../docs/getting-started.md)和[兼容表](../../../../docs/compatibility-1201.md)。26.3 Paper 和 Folia 共用 `server-plugin`，1.20.1 Paper 使用 `server-1201`。每个后端各装一份 NeigeItems 和 MySQLSaferModified。按[插件声明](../../../../server-plugin/src/main/resources/plugin.yml)核对依赖和权限。`server-plugin:NeigeMobsPlugin#onEnable` 还检查数据库就绪状态。
+- [bStats](../../../../docs/getting-started.md#bstats) 从 `server-plugin:NeigeMobsPlugin#onEnable` 到 `server-plugin:MobMetrics#start` 和 `server-plugin:NeigeMobsPlugin#onDisable`。两版后端复用 NeigeItems 运行包中的 bStats，项目 ID 为 `36294`。Paper 走 Bukkit 入口，Folia 在 `server-plugin:MobMetrics#startFolia` 使用全局区域调度器。用本地接收端验证共享开关、重载不重复注册和停服释放，避免测试数据进入线上项目。
 - [升级](../../../../docs/upgrading.md)前备份配置、世界和变量存储。按 `server-plugin:migration.UpgradeCheck#prepare` 和 `server-plugin:NeigeMobsPlugin#onServerLoad` 核对 `migrations/` 的[版本索引](../../../../server-plugin/src/main/resources/migrations/index.yml)与启动提示。已有安装缺少新装示例时只合入所需定义，保留用户 ID。定义检查失败时先修复，再重启确认版本记录。
 - [附属接入](../../../../docs/server-api.md)从 `server-plugin:NeigeMobsPlugin#onLoad` 到 `server-plugin:entity.MobService#find`，仅在插件已启用且当前区域拥有实体时访问。按需求选择 `server-plugin:script.SkillExtensions#register`、`server-plugin:entity.MobGoals#register`、`server-plugin:entity.MobNavigation#register` 或 `server-plugin:entity.AttributeOverrides#register`。保留并关闭注册句柄，核对 `server-plugin:entity.MobService#disabled`。
 

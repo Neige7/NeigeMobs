@@ -25,6 +25,14 @@
 4. 先启动后端，确认两个前置成功启用，再启动代理。新安装会在 `plugins/NeigeMobs/` 生成定义。留意启动结束后的版本提示。
 5. 如需增强显示，将匹配加载器的 `ClientMod` 放在玩家实际启动的实例的 `mods/`。自定义模型与动画另需可选的 [NeigeEngine](https://github.com/Neige7/NeigeEngine/releases) 和相应资源。见[客户端表现](client-effects.md)。
 
+### bStats
+
+从 1.2.2 起，Paper 和 Folia 后端使用 NeigeItems 内置的 bStats，项目 ID 为 `36294`。后端启用时注册一次，`/neigemobs reload` 不会重复注册。客户端 Mod 和 Velocity 插件不参与统计。统计初始化失败时，NeigeMobs 仍可运行。
+
+启用后，bStats 定期发送服务器的随机标识、在线人数、在线模式、服务端名称和版本、NeigeMobs 版本、Java 版本、操作系统信息和处理器核心数。NeigeMobs 不添加自定义图表，也不发送玩家姓名、玩家 UUID、聊天内容、怪物定义或死亡记录。
+
+如需关闭，在每个后端的 `plugins/bStats/config.yml` 中设置 `enabled: false`，保留其他字段并重启后端。这会同时影响共用该文件的其他插件。
+
 ## 3. 检查并生成
 
 以下命令按游戏内输入书写。控制台去掉开头的 `/`。`spawn` 要由玩家在游戏里执行。命令与权限见[插件声明](https://github.com/Neige7/NeigeMobs/blob/main/server-plugin/src/main/resources/plugin.yml)。

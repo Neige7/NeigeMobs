@@ -38,3 +38,11 @@ ledger-recovery:
   summary: "修复死亡前卸载可能丢失怪物的问题，新增存活登记容量保护和停服核对工具。无需手动迁移。请先成套备份，勿按未加载时长清理。"
   # 核对工具按需使用。
   critical: false
+# 后端复用 NeigeItems 内置的 bStats。
+bstats:
+  # 本条提示对应的发布版本。
+  version: "1.2.2"
+  # 提示服主共享开关的位置和生效方式。
+  summary: "后端新增 bStats 基础统计（36294），无需手动迁移。如需关闭，在 plugins/bStats/config.yml 中设置 enabled: false 并重启后端。"
+  # 现有共享设置继续生效。
+  critical: false

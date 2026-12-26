@@ -41,6 +41,7 @@ public final class NeigeMobsPlugin extends JavaPlugin implements Listener {
     @Getter private @Nullable BaseActionManager evaluatorManager;
     private @Nullable VariableService variables;
     private @Nullable Runnable upgradeNotice;
+    private @Nullable AutoCloseable metrics;
 
     public @NonNull VariableService getVariables() {
         if (variables == null) throw new IllegalStateException("NOT_LOADED");
@@ -121,6 +122,7 @@ public final class NeigeMobsPlugin extends JavaPlugin implements Listener {
             upgradeNotice = notice;
             getServer().getPluginManager().registerEvents(this, this);
         } else getLogger().warning("[版本检查] 定义未通过校验，保留版本记录，修复后重启检查。");
+        metrics = MobMetrics.start(this);
         getLogger().info("NeigeMobs 已启用，客户端协议 " + HelloPacket.VERSION
                 + "，NeigeEngine " + (engineEnabled() ? "可用" : "未启用"));
     }
@@ -138,6 +140,14 @@ public final class NeigeMobsPlugin extends JavaPlugin implements Listener {
     @Override
     public void onDisable() {
         upgradeNotice = null;
+        if (metrics != null) {
+            try {
+                metrics.close();
+            } catch (Exception error) {
+                getLogger().log(Level.WARNING, "关闭 NeigeMobs bStats 统计失败", error);
+            }
+            metrics = null;
+        }
         getDefinitions().close();
         mobs.close();
         links.close();

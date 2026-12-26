@@ -2,6 +2,10 @@
 
 本页从[首版 1.0.0](https://github.com/Neige7/NeigeMobs/blob/main/server-plugin/src/main/resources/migrations/1.0.0.md) 起说明升级流程。首次安装请看[快速开始](getting-started.md)。升级插件和迁移 Minecraft 世界是两件独立的事。更换游戏版本时请另建环境，参照[双版本说明](compatibility-1201.md)移植配置。
 
+## 1.2.2 的基础统计
+
+后端新增 [bStats 基础统计](getting-started.md#bstats)（项目 ID `36294`），沿用后端已有的共享开关。无需手动迁移。怪物定义和存活登记格式不变。
+
 ## 1.2.1 的容量和离线核对
 
 无需手动迁移。正常卸载发生在原版死亡开始前时会撤销预留。即使服务端复用原对象，重载也会重新核对登记。崩服时尚未提交的撤销仍按未决死亡处理。

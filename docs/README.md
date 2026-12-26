@@ -1,6 +1,6 @@
 # NeigeMobs 中文手册
 
-**简体中文** · [English](README.en.md) · [在线阅读](https://neige7.github.io/NeigeMobs/) · [GitHub](https://github.com/Neige7/NeigeMobs)
+**简体中文** · [English](README.en.md) · [在线阅读](https://neige7.github.io/NeigeMobs/) · [赞助致谢](../README.md#赞助致谢) · [GitHub](https://github.com/Neige7/NeigeMobs)
 
 NeigeMobs 是 Neige 开发的免费开源 Minecraft 生物插件。先按[版本对照](compatibility-1201.md)选择服务端，再跟着[第一个生物](first-mob.md)验证召唤、受伤与技能。玩家可按需安装客户端 Mod。
 

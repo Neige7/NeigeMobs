@@ -49,7 +49,8 @@
 .actions a:hover { background: #245064; text-decoration: none; }
 .actions a:first-child { background: #ffcf82; border-color: transparent; color: #142d40; }
 .actions a:first-child:hover { background: #ffe1ab; }
-.hero .versions { display: inline-block; font-size: .9rem; color: #b4e5e9; text-underline-offset: .3em; text-wrap: balance; }
+.versions { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
+.versions a { font-size: .9rem; color: #b4e5e9; text-underline-offset: .3em; text-wrap: balance; }
 .hero a:focus-visible { outline: 3px solid white; outline-offset: 4px; }
 
 .example { background: var(--nm-paper); }
@@ -106,6 +107,13 @@
 .community strong { color: var(--nm-ink); }
 .community a { white-space: nowrap; }
 
+.sponsors { padding-bottom: 3.6rem; }
+.sponsors h2 { scroll-margin-top: calc(var(--ifm-navbar-height) + 1rem); }
+.sponsors dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 1.5rem; margin: 1.5rem 0; }
+.sponsors dl div { border-top: 1px solid var(--ifm-color-emphasis-300); padding-top: 1rem; }
+.sponsors dt { font-size: 1.15rem; font-weight: 700; }
+.sponsors dd { margin: 0; color: var(--ifm-color-primary); font-variant-numeric: tabular-nums; }
+
 @media (min-width: 100rem) {
   .scene { width: 62rem; right: calc((100vw - 100rem) / 2); mask-image: linear-gradient(90deg, #000 82%, transparent); }
 }
@@ -148,4 +156,5 @@
   .actions a { padding-inline: .6rem; font-size: .9rem; gap: .35rem; }
   .choices button { padding-inline: .7rem; }
   .sections { grid-template-columns: 1fr; }
+  .sponsors dl { grid-template-columns: 1fr 1fr; }
 }

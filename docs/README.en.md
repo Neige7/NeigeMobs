@@ -1,6 +1,6 @@
 # NeigeMobs English manual
 
-[简体中文](README.md) · **English** · [Read online](https://neige7.github.io/NeigeMobs/en/) · [GitHub](https://github.com/Neige7/NeigeMobs)
+[简体中文](README.md) · **English** · [Read online](https://neige7.github.io/NeigeMobs/en/) · [Sponsors](../README.en.md#sponsors) · [GitHub](https://github.com/Neige7/NeigeMobs)
 
 NeigeMobs is a free, open source Minecraft mob plugin by Neige. [Choose a server version](i18n/en/docusaurus-plugin-content-docs/current/compatibility-1201.md), then [build your first mob](i18n/en/docusaurus-plugin-content-docs/current/first-mob.md) and verify its spawn, damage and skills. The client mod is optional.
 

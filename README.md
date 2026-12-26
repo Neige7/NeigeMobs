@@ -4,7 +4,7 @@
 
 **NeigeMobs 是免费开源的 Minecraft 怪物插件，支持 26.3 和 1.20.1。** 用 YAML 和 JavaScript 配置怪物、AI、技能、刷新和掉落。战斗由服务端结算，客户端 Mod 可选。
 
-[在线手册](https://neige7.github.io/NeigeMobs/) · [中文手册](docs/README.md) · [Codex Skill](.agents/skills/neige-mobs/SKILL.md) · [GPLv3](LICENSE)
+[在线手册](https://neige7.github.io/NeigeMobs/) · [中文手册](docs/README.md) · [Codex Skill](.agents/skills/neige-mobs/SKILL.md) · [赞助致谢](#赞助致谢) · [GPLv3](LICENSE)
 
 | 章节 | 文档 |
 | --- | --- |
@@ -38,9 +38,23 @@
 
 如果现有功能确实无法满足需求，请在本仓库的 [Issues](https://github.com/Neige7/NeigeMobs/issues) 提交使用场景、预期行为和已尝试的方案。报告故障时附上版本、最小复现步骤和脱敏后的报错。常见问题可先看[排障手册](docs/troubleshooting.md)。
 
-## 致谢
+## 赞助致谢
 
-感谢提供使用反馈、复现步骤和配置示例的朋友。如果 NeigeMobs 对你有帮助，欢迎[在爱发电支持 Neige](https://ifdian.net/a/Neige)。
+感谢以下朋友的慷慨捐赠！每笔捐赠同时支持 NeigeEngine 和 NeigeMobs 的开发与维护。
+
+| 赞助者 | 赞助金额 |
+| --- | ---: |
+| ki | 2200 元 |
+| 11 | 500 元 |
+| 今夕 | 100 元 |
+| 扎啤奶蛙 | 100 元 |
+| 云 | 100 元 |
+| 午夜 | 100 元 |
+| 枕头 | 100 元 |
+| 绝世嘉豪 | 100 元 |
+| fake | 50 元 |
+
+也感谢提供使用反馈、复现步骤和配置示例的朋友。如果 NeigeEngine 或 NeigeMobs 对你有帮助，欢迎[在爱发电支持 Neige](https://ifdian.net/a/Neige)。
 
 ## 开发
 

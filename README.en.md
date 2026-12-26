@@ -4,7 +4,7 @@
 
 **NeigeMobs is a free, open source Minecraft mob plugin for 26.3 and 1.20.1.** Configure mobs, AI, skills, spawns and drops with YAML and JavaScript. The server resolves combat. The client mod is optional.
 
-[Online manual](https://neige7.github.io/NeigeMobs/en/) · [English manual](docs/README.en.md) · [Codex skill](.agents/skills/neige-mobs/SKILL.md#english) · [GPLv3](LICENSE)
+[Online manual](https://neige7.github.io/NeigeMobs/en/) · [English manual](docs/README.en.md) · [Codex skill](.agents/skills/neige-mobs/SKILL.md#english) · [Sponsors](#sponsors) · [GPLv3](LICENSE)
 
 | Section | Guides |
 | --- | --- |
@@ -38,9 +38,23 @@ The author recommends frontier models from OpenAI, Anthropic or Google for readi
 
 If the existing features cannot support your use case, [open an issue](https://github.com/Neige7/NeigeMobs/issues) with the scenario, expected behavior and what you tried. For bugs, include versions, minimal reproduction steps and redacted errors. See [Troubleshooting](docs/i18n/en/docusaurus-plugin-content-docs/current/troubleshooting.md) for common problems.
 
-## Acknowledgments
+## Sponsors
 
-Thanks to everyone who shares feedback, reproduction steps and configuration examples. If you find NeigeMobs useful, you can [support Neige on Afdian](https://ifdian.net/a/Neige).
+Thank you to our sponsors! Each donation helps us develop and maintain both NeigeEngine and NeigeMobs.
+
+| Sponsor | Contribution |
+| --- | ---: |
+| ki | CNY 2200 |
+| 11 | CNY 500 |
+| 今夕 | CNY 100 |
+| 扎啤奶蛙 | CNY 100 |
+| 云 | CNY 100 |
+| 午夜 | CNY 100 |
+| 枕头 | CNY 100 |
+| 绝世嘉豪 | CNY 100 |
+| fake | CNY 50 |
+
+Thanks also to everyone who shares feedback, reproduction steps and configuration examples. If you find NeigeEngine or NeigeMobs useful, you can [support Neige on Afdian](https://ifdian.net/a/Neige).
 
 ## Development
 

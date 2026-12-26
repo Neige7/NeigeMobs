@@ -6,6 +6,18 @@ import Layout from '@theme/Layout';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import styles from './index.module.css';
 
+const sponsors = [
+  ['ki', 2200],
+  ['11', 500],
+  ['今夕', 100],
+  ['扎啤奶蛙', 100],
+  ['云', 100],
+  ['午夜', 100],
+  ['枕头', 100],
+  ['绝世嘉豪', 100],
+  ['fake', 50],
+];
+
 const sections = [
   [translate({message: '开始使用'}), [
     [translate({message: '安装与启动'}), 'getting-started'],
@@ -72,6 +84,7 @@ function Sentry() {
 
 export default function Home() {
   const {siteConfig} = useDocusaurusContext();
+  const sponsorTitle = translate({message: '赞助致谢'});
   const description = translate({message: '用 YAML 定义 Minecraft 生物、技能和掉落，用 JavaScript 按战况调整行为。服务端负责战斗结算，玩家按需安装客户端 Mod。'});
   return (
     <Layout title={translate({message: '使用手册'})} description={description}>
@@ -87,7 +100,10 @@ export default function Home() {
                 <Link to="/getting-started/">{translate({message: '安装与启动'})} <span aria-hidden="true">→</span></Link>
                 <Link to="/first-mob/">{translate({message: '制作第一个生物'})}</Link>
               </div>
-              <Link className={styles.versions} to="/compatibility-1201/">{translate({message: '26.3 Paper / Folia 与 1.20.1 Paper 版本对照'})}</Link>
+              <div className={styles.versions}>
+                <Link to="/compatibility-1201/">{translate({message: '26.3 Paper / Folia 与 1.20.1 Paper 版本对照'})}</Link>
+                <a href="#sponsors">{sponsorTitle}</a>
+              </div>
             </div>
           </div>
         </section>
@@ -110,10 +126,22 @@ export default function Home() {
                 <Link to="/source-guide/">{translate({message: '查看用法'})} →</Link>
               </p>
               <span>{translate({message: '交流 QQ 群'})} <strong>1136761585</strong></span>
-              <Link href="https://ifdian.net/a/Neige">
-                {translate({message: '在爱发电支持 Neige'})} <span aria-hidden="true">↗</span>
-              </Link>
             </div>
+          </div>
+        </section>
+        <section className={styles.sponsors} aria-labelledby="sponsors">
+          <div className={styles.inner}>
+            <h2 id="sponsors">{sponsorTitle}</h2>
+            <p>{translate({message: '感谢以下朋友的慷慨捐赠！每笔捐赠同时支持 NeigeEngine 和 NeigeMobs 的开发与维护。'})}</p>
+            <dl>
+              {sponsors.map(([sponsor, amount]) => <div key={sponsor}>
+                <dt>{sponsor}</dt>
+                <dd>{translate({message: '{amount} 元'}, {amount: String(amount)})}</dd>
+              </div>)}
+            </dl>
+            <Link className="button button--outline button--primary" href="https://ifdian.net/a/Neige">
+              {translate({message: '在爱发电支持 Neige'})} <span aria-hidden="true">↗</span>
+            </Link>
           </div>
         </section>
       </main>

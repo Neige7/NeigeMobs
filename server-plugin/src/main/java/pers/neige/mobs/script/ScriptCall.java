@@ -22,7 +22,9 @@ import pers.neige.mobs.entity.MobVariables;
 /** 每次调用单独持有输入和返回值。只允许引用本次上下文已公开的实体。 */
 public final class ScriptCall {
     private static final @NonNull Pattern EFFECT_ID = Pattern.compile("minecraft:[a-z0-9._-]{1,118}");
-    public record Command(@NonNull Rule rule, @Nullable UUID target) {}
+    public record Command(@NonNull Rule rule, @Nullable UUID target, @Nullable String skillId) {
+        public Command(@NonNull Rule rule, @Nullable UUID target) { this(rule, target, null); }
+    }
 
     private final @NonNull String location;
     private final @NonNull JsonObject response;
@@ -146,7 +148,7 @@ public final class ScriptCall {
                     val skill = definitions.getSkills().get(value.getAsString());
                     if (skill == null) throw invalid("known-skill", value);
                     // 直接把本代的已编译节点交还当前 Cast，不另建施法上下文或重置预算。
-                    commands.add(new Command(skill, null));
+                    commands.add(new Command(skill, null, value.getAsString()));
                     continue;
                 }
                 case "particle", "sound" -> {

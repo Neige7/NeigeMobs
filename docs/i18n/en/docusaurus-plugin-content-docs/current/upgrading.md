@@ -2,6 +2,12 @@
 
 This process applies from [release 1.0.0](https://github.com/Neige7/NeigeMobs/blob/main/docs/i18n/en/migrations/1.0.0.md) onward. For a fresh installation see [Getting started](getting-started.md). Treat a plugin update and a Minecraft world migration as separate operations. When changing game versions, use a separate environment and port definitions as described in [Compatibility](compatibility-1201.md).
 
+## Add-on API and events in 1.3.0
+
+No manual migration is required. Update the backend and restart. Existing add-ons can keep using `getMobs()`. When adopting the [new events](server-api.md), consolidate payouts that require a committed death in `NeigeMobDeathSettledEvent`. Verify normal death, cancellation and administrative removal on a test server. Remove add-ons requiring 1.3.0 before rolling back.
+
+If your add-on uses Java record patterns to deconstruct `ScriptCall.Command`, use the `rule()` and `target()` accessors or include the nullable third component `skillId` when recompiling. The two-argument constructor remains available. YAML and JS calls are unaffected.
+
 ## Basic statistics in 1.2.2
 
 Backends now use [bStats](getting-started.md#bstats) under project ID `36294` and respect the existing shared setting. No manual migration is required. Mob definitions and the life ledger format are unchanged.

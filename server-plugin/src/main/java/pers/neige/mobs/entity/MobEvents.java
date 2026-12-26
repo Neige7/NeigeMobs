@@ -33,6 +33,8 @@ import org.bukkit.event.player.PlayerShearEntityEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.jetbrains.annotations.Nullable;
 import pers.neige.mobs.NeigeMobsPlugin;
+import pers.neige.mobs.event.NeigeMobKillEvent;
+import pers.neige.mobs.event.NeigeMobTargetChangeEvent;
 
 /** 只接收未取消的通知。投递时只保留编号，等实体活动刻再选取目标。 */
 abstract class MobEvents implements Listener {
@@ -80,6 +82,11 @@ abstract class MobEvents implements Listener {
         if (event.isCancelled() || source == null || source == event.getEntity()) return;
         notify(source, "kill", event.getEntity());
         if (event.getEntity() instanceof Player) notify(source, "kill-player", event.getEntity());
+        if (NeigeMobKillEvent.hasListeners() && source instanceof Mob && Bukkit.isOwnedByCurrentRegion(source)) {
+            val instance = NmsAccess.find(source);
+            if (instance != null) new NeigeMobKillEvent(instance, event.getEntity().getUniqueId(),
+                    event.getEntity() instanceof Player).call();
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -98,6 +105,12 @@ abstract class MobEvents implements Listener {
         val target = source.getTarget();
         notify(source, "target-change", target);
         notify(target, "targeted", source);
+        if (NeigeMobTargetChangeEvent.hasListeners()) {
+            val instance = NmsAccess.find(source);
+            if (instance != null && instance.isReady()) {
+                new NeigeMobTargetChangeEvent(instance, target == null ? null : target.getUniqueId()).call();
+            }
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

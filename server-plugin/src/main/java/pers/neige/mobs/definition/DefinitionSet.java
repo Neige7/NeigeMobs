@@ -2,6 +2,7 @@ package pers.neige.mobs.definition;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import lombok.AllArgsConstructor;
 import lombok.NonNull;
 import lombok.Getter;
@@ -22,6 +23,8 @@ public class DefinitionSet {
     @NonNull Map<String, Rule> dropTables;
     @Getter(lazy = true) @EqualsAndHashCode.Exclude @ToString.Exclude
     private final @NonNull SpawnIndex spawnIndex = new SpawnIndex(spawners);
+    @Getter(lazy = true) @EqualsAndHashCode.Exclude @ToString.Exclude
+    private final @NonNull Set<String> apiSkills = DefinitionCompiler.apiSkills(skills);
 
     public DefinitionSet(@NonNull String revision, @NonNull Map<String, Rule> mobs, @NonNull Map<String, Rule> skills,
                          @NonNull Map<String, Rule> variables, @NonNull Map<String, Rule> spawners) {

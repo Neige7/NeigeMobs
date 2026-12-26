@@ -1,4 +1,4 @@
-# NeigeMobs 1.2.2
+# NeigeMobs 1.3.0
 
 **简体中文** · [English](README.en.md)
 
@@ -12,6 +12,8 @@
 | 生物与刷新 | [生物类型](docs/mob-types.md) · [属性与等级](docs/attributes-and-levels.md) · [AI 目标](docs/ai-goals.md) · [首领与随从](docs/bosses.md) · [刷怪点](docs/spawning.md) · [装备与掉落](docs/loot.md) |
 | 技能与战斗 | [技能系统](docs/skill-system.md) · [战斗事件](docs/combat-events.md) · [条件与目标](docs/conditions-and-targets.md) · [状态与变量](docs/state-and-variables.md) · [JavaScript](docs/javascript.md) · [客户端表现](docs/client-effects.md) |
 | 开发与维护 | [服务端 API](docs/server-api.md) · [升级与回退](docs/upgrading.md) · [排障](docs/troubleshooting.md) · [源码与构建](docs/source-guide.md) |
+
+1.3.0 为附属提供 [Java API 和 Bukkit 事件](docs/server-api.md)。用 `getApi()` 查找、生成和调度怪物，干预战斗和技能，按死亡操作 UUID 处理已提交的结算。保留既有服务入口，[无需手动迁移](server-plugin/src/main/resources/migrations/1.3.0.md)。
 
 ## 安装
 

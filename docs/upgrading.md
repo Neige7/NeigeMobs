@@ -2,6 +2,12 @@
 
 本页从[首版 1.0.0](https://github.com/Neige7/NeigeMobs/blob/main/server-plugin/src/main/resources/migrations/1.0.0.md) 起说明升级流程。首次安装请看[快速开始](getting-started.md)。升级插件和迁移 Minecraft 世界是两件独立的事。更换游戏版本时请另建环境，参照[双版本说明](compatibility-1201.md)移植配置。
 
+## 1.3.0 的附属 API 和事件
+
+无需手动迁移。更新后端并重启，旧版附属可继续使用 `getMobs()`。接入[新事件](server-api.md)时请排查重复发奖。需要等待账本提交的奖励统一使用 `NeigeMobDeathSettledEvent`，先在测试服验证正常死亡、取消和管理清除。回退前撤下依赖 1.3.0 接口的附属。
+
+如果附属直接使用 Java 记录模式解构 `ScriptCall.Command`，重新编译时请改为调用 `rule()`、`target()`，或在模式中加入可空的第三项 `skillId`。原两参数构造方法仍可用。普通 YAML 和 JS 调用不受影响。
+
 ## 1.2.2 的基础统计
 
 后端新增 [bStats 基础统计](getting-started.md#bstats)（项目 ID `36294`），沿用后端已有的共享开关。无需手动迁移。怪物定义和存活登记格式不变。

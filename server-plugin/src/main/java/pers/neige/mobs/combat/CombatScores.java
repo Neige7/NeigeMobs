@@ -16,28 +16,27 @@ final class CombatScores {
         return values.getOrDefault(id, 0D);
     }
 
-    synchronized void change(@NonNull UUID id, double amount, boolean add) {
+    synchronized double change(@NonNull UUID id, double amount, boolean add) {
         double result = add ? get(id) + amount : amount;
         if (!Double.isFinite(result)) throw new IllegalArgumentException("SCORE_OVERFLOW");
         if (result <= 0) {
             values.remove(id);
-            return;
+            return 0;
         }
         if (values.size() == 128 && !values.containsKey(id)) values.remove(values.keySet().iterator().next());
         values.put(id, result);
+        return result;
     }
 
     synchronized double scale(@NonNull UUID id, double factor) {
         val current = values.get(id);
         if (current == null) return 0;
-        double result = current * factor;
-        change(id, result, false);
-        return result;
+        return change(id, current * factor, false);
     }
 
-    synchronized void divide(@NonNull UUID id, double divisor) {
+    synchronized double divide(@NonNull UUID id, double divisor) {
         if (divisor == 0) throw new IllegalArgumentException("THREAT_DIVIDE_ZERO");
-        change(id, get(id) / divisor, false);
+        return change(id, get(id) / divisor, false);
     }
 
     synchronized double top(@NonNull UUID id) {

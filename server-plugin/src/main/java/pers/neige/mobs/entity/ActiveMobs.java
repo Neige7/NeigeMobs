@@ -23,6 +23,7 @@ import pers.neige.mobs.common.MobSnapshot;
 final class ActiveMobs {
     @RequiredArgsConstructor
     private static final class Entry {
+        final @NonNull UUID id;
         final @NonNull String type;
         @NonNull Mob mob;
         @Nullable MobInstance instance;
@@ -47,7 +48,7 @@ final class ActiveMobs {
             return !old.pending;
         }
         if (old != null || !ledger.current(snapshot)) return false;
-        val entry = new Entry(snapshot.getType(), mob);
+        val entry = new Entry(id, snapshot.getType(), mob);
         entry.instance = instance;
         byId.put(id, entry);
         byType.computeIfAbsent(entry.type, ignored -> new LinkedHashSet<>()).add(entry);
@@ -75,6 +76,19 @@ final class ActiveMobs {
     synchronized boolean owns(@NonNull UUID id, @NonNull Mob mob) {
         val entry = byId.get(id);
         return entry != null && entry.mob == mob && !entry.pending;
+    }
+
+    synchronized @Nullable Mob tracked(@NonNull UUID id) {
+        val entry = byId.get(id);
+        return entry == null || entry.pending || entry.instance == null ? null : entry.mob;
+    }
+
+    synchronized @NonNull Set<UUID> ids(@Nullable String type) {
+        val ids = new LinkedHashSet<UUID>();
+        for (val entry : type == null ? byId.values() : byType.getOrDefault(type, Set.of())) {
+            if (!entry.pending && entry.instance != null) ids.add(entry.id);
+        }
+        return Collections.unmodifiableSet(ids);
     }
 
     synchronized @Nullable CompletableFuture<Boolean> claim(@NonNull Mob mob, @NonNull MobSnapshot snapshot, @NonNull UUID op) {

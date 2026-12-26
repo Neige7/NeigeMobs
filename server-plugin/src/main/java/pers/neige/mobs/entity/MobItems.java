@@ -13,6 +13,7 @@ import lombok.NonNull;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
 import org.bukkit.entity.ExperienceOrb;
@@ -25,6 +26,7 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 import pers.neige.mobs.NeigeMobsPlugin;
+import pers.neige.mobs.event.NeigeMobLootEvent;
 import pers.neige.mobs.definition.DefinitionSet.Rule;
 import pers.neige.mobs.definition.DynamicValue;
 import pers.neige.neigeitems.action.ActionContext;
@@ -163,7 +165,8 @@ class MobItems {
     }
 
     static @Nullable Runnable plan(@NonNull NeigeMobsPlugin plugin, @NonNull EntityDeathEvent event,
-                     @NonNull MobInstance instance, @NonNull Rule definition, @NonNull Map<String, Rule> tables) {
+                     @NonNull MobInstance instance, @NonNull Rule definition, @NonNull Map<String, Rule> tables,
+                     @NonNull Location at) {
         if (definition.section("drops").isEmpty()) return null;
         val drops = new ArrayList<Rule>();
         Supplier<ActionContext> context = () -> {
@@ -211,10 +214,24 @@ class MobItems {
                 }
             }
         }
+        if (NeigeMobLootEvent.hasListeners()) {
+            val items = rewards.listIterator();
+            while (items.hasNext()) {
+                val item = items.next();
+                val hook = new NeigeMobLootEvent(instance, item.id, item.owner, item.amount);
+                if (!hook.call()) items.remove();
+                else if (hook.getAmount() != item.amount) items.set(new Reward(item.owner, item.id, hook.getAmount()));
+            }
+            val orbs = experience.listIterator();
+            while (orbs.hasNext()) {
+                val hook = new NeigeMobLootEvent(instance, null, null, orbs.next());
+                if (!hook.call()) orbs.remove();
+                else orbs.set(hook.getAmount());
+            }
+        }
         if (rewards.isEmpty() && experience.isEmpty()) return null;
-        val at = event.getEntity().getLocation();
         // 仅在结算提交后安排一次投放，不跨线程读取事件或重新抽取。
-        return () -> Bukkit.getRegionScheduler().run(plugin, at, task -> {
+        return () -> {
             if (!at.isWorldLoaded() || !at.getWorld().isChunkLoaded(at.getBlockX() >> 4, at.getBlockZ() >> 4)) {
                 plugin.getLogger().warning("掉落区块已卸载，跳过 " + (rewards.size() + experience.size()) + " 项奖励");
                 return;
@@ -242,7 +259,7 @@ class MobItems {
                     plugin.getLogger().log(Level.SEVERE, "经验球生成失败", error);
                 }
             }
-        });
+        };
     }
 
     private record Reward(@Nullable UUID owner, @NonNull String id, int amount) {}

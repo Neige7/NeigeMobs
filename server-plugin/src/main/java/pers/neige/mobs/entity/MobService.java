@@ -31,10 +31,21 @@ import org.bukkit.event.entity.EntityRegainHealthEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
 import pers.neige.mobs.NeigeMobsPlugin;
 import pers.neige.mobs.combat.CombatChange;
 import pers.neige.mobs.common.MobSnapshot;
+import pers.neige.mobs.event.NeigeMobAttackEvent;
+import pers.neige.mobs.event.NeigeMobDamageEvent;
+import pers.neige.mobs.event.NeigeMobDeathEvent;
+import pers.neige.mobs.event.NeigeMobDeathSettledEvent;
+import pers.neige.mobs.event.NeigeMobDyingEvent;
+import pers.neige.mobs.event.NeigeMobHealEvent;
+import pers.neige.mobs.event.NeigeMobInteractEvent;
+import pers.neige.mobs.event.NeigeMobRemoveEvent;
+import pers.neige.mobs.event.NeigeMobSpawnEvent;
+import pers.neige.mobs.event.NeigeMobsClearEvent;
 import pers.neige.mobs.script.SkillExtensions;
 
 @RequiredArgsConstructor
@@ -94,11 +105,12 @@ public final class MobService implements Listener, AutoCloseable {
     }
 
     public @Nullable MobInstance spawn(@NonNull String type, @NonNull Location at, @Nullable Double level) {
-        return spawn(type, at, level, null, null);
+        return spawn(type, at, level, null, null, NeigeMobSpawnEvent.Reason.DIRECT, null);
     }
 
     @Nullable MobInstance spawn(@NonNull String type, @NonNull Location at, @Nullable Double level,
-                                @Nullable SpawnLedger.Reservation reservation, @Nullable Encounters.Ticket ticket) {
+                                @Nullable SpawnLedger.Reservation reservation, @Nullable Encounters.Ticket ticket,
+                                NeigeMobSpawnEvent.@NonNull Reason reason, @Nullable String spawnerId) {
         if (!isLedgerReady() || getSpawners().getLedger().writer.atCapacity()) return null;
         val definitions = plugin.getDefinitions().getActive();
         if (definitions == null || !definitions.getMobs().containsKey(type)) return null;
@@ -115,6 +127,13 @@ public final class MobService implements Listener, AutoCloseable {
             throw new IllegalArgumentException("INVALID_OR_UNLOADED_LOCATION");
         }
         val definition = definitions.getMobs().get(type);
+        if (NeigeMobSpawnEvent.hasListeners()) {
+            val event = new NeigeMobSpawnEvent(type, at, reason, spawnerId, level == null ? definition.number("level") : level);
+            if (!event.call() || !plugin.isEnabled() || plugin.getDefinitions().getActive() != definitions
+                    || !at.isWorldLoaded() || !Bukkit.isOwnedByCurrentRegion(at)
+                    || !world.isChunkLoaded(at.getBlockX() >> 4, at.getBlockZ() >> 4)) return null;
+            level = event.getLevel();
+        }
         val guard = NmsAccess.create(at, definition.getType(), type, definition.number("max-health"));
         guard.getInstance().configure(definition, false, level);
         guard.getInstance().prepareAttributes(attributes);
@@ -136,6 +155,7 @@ public final class MobService implements Listener, AutoCloseable {
             if ("LEDGER_BUSY".equals(failure.getMessage()) || "LEDGER_CAPACITY".equals(failure.getMessage()) || !isLedgerReady()) return null;
             throw failure;
         }
+        instance.spawnReason(reason);
         instance.syncAttributes(attributes);
         return instance;
     }
@@ -143,6 +163,23 @@ public final class MobService implements Listener, AutoCloseable {
     public @Nullable MobInstance find(@NonNull Entity entity) {
         val mob = handle(entity);
         return mob == null ? null : mob.getInstance();
+    }
+
+    /** 仅复制索引里的 UUID，不在锁内读取 Bukkit 对象或执行附属回调。 */
+    public @NonNull Set<UUID> activeIds(@Nullable String type) {
+        return getSpawners().getActiveMobs().ids(type);
+    }
+
+    /** 返回是否成功调度。执行前可能已经卸载、移除、进入死亡流程或更换了实体。 */
+    public boolean runIfReady(@NonNull Plugin owner, @NonNull UUID id,
+                              @NonNull Consumer<MobInstance> action) {
+        val active = getSpawners().getActiveMobs();
+        val entity = active.tracked(id);
+        return entity != null && entity.getScheduler().run(owner, task -> {
+            if (!plugin.isEnabled() || !entity.isValid() || entity.isDead() || !active.owns(id, entity)) return;
+            val instance = find(entity);
+            if (instance != null && instance.isReady()) action.accept(instance);
+        }, null) != null;
     }
 
     /** 按 UUID 持久标记，即使当前未加载。返回本次新标记的已加载目标数。 */
@@ -179,7 +216,12 @@ public final class MobService implements Listener, AutoCloseable {
                                 return count;
                             })).whenComplete((count, error) -> {
                                 if (error != null) result.completeExceptionally(error);
-                                else result.complete(count);
+                                else {
+                                    result.complete(count);
+                                    if (plugin.isEnabled() && NeigeMobsClearEvent.hasListeners()) {
+                                        Bukkit.getGlobalRegionScheduler().execute(plugin, () -> new NeigeMobsClearEvent(id, type, count).call());
+                                    }
+                                }
                             });
                 } catch (RuntimeException failure) {
                     result.completeExceptionally(failure);
@@ -225,6 +267,14 @@ public final class MobService implements Listener, AutoCloseable {
         if (protectedMob(event.getRightClicked())) event.setCancelled(true);
     }
 
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void beforeInteract(@NonNull PlayerInteractEntityEvent event) {
+        if (!NeigeMobInteractEvent.hasListeners() || event.getHand() != org.bukkit.inventory.EquipmentSlot.HAND
+                || !Bukkit.isOwnedByCurrentRegion(event.getRightClicked())) return;
+        val instance = find(event.getRightClicked());
+        if (instance != null && !new NeigeMobInteractEvent(instance, event.getPlayer()).call()) event.setCancelled(true);
+    }
+
     @EventHandler(priority = EventPriority.LOWEST)
     public void capture(@NonNull EntityDeathEvent event) {
         val entity = event.getEntity();
@@ -242,6 +292,14 @@ public final class MobService implements Listener, AutoCloseable {
             if (source instanceof Mob && Bukkit.isOwnedByCurrentRegion(source)) {
                 val attacker = find(source);
                 if (attacker != null) {
+                    if (NeigeMobAttackEvent.hasListeners()) {
+                        val hook = new NeigeMobAttackEvent(attacker, victim.getUniqueId(), event.getDamage(), event.getCause());
+                        if (!hook.call()) {
+                            event.setCancelled(true);
+                            return;
+                        }
+                        if (hook.getAmount() != event.getDamage()) event.setDamage(hook.getAmount());
+                    }
                     attack = attacker.intercept("before-attack", victim.getUniqueId(), event.getDamage(), event, null);
                     if (attack != null) {
                         if (attack.isCancelled()) {
@@ -255,6 +313,14 @@ public final class MobService implements Listener, AutoCloseable {
         }
         val instance = find(victim);
         if (instance == null) return;
+        if (NeigeMobDamageEvent.hasListeners()) {
+            val hook = new NeigeMobDamageEvent(instance, instance.getIncoming(), event.getDamage(), event.getCause());
+            if (!hook.call() || !instance.isReady()) {
+                event.setCancelled(true);
+                return;
+            }
+            if (hook.getAmount() != event.getDamage()) event.setDamage(hook.getAmount());
+        }
         val hit = instance.intercept("before-damage", null, event.getDamage(), event, attack);
         if (hit == null) return;
         if (hit.isCancelled()) {
@@ -279,6 +345,14 @@ public final class MobService implements Listener, AutoCloseable {
         }
         val instance = find(event.getEntity());
         if (instance == null) return;
+        if (NeigeMobHealEvent.hasListeners()) {
+            val hook = new NeigeMobHealEvent(instance, event.getAmount(), event.getRegainReason());
+            if (!hook.call() || !instance.isReady()) {
+                event.setCancelled(true);
+                return;
+            }
+            if (hook.getAmount() != event.getAmount()) event.setAmount(hook.getAmount());
+        }
         val change = instance.intercept("before-heal", null, event.getAmount(), null, null);
         if (change == null) return;
         if (change.isCancelled()) event.setCancelled(true);
@@ -289,6 +363,14 @@ public final class MobService implements Listener, AutoCloseable {
     public void dying(@NonNull EntityDeathEvent event) {
         val instance = find(event.getEntity());
         if (instance == null) return;
+        if (NeigeMobDyingEvent.hasListeners()) {
+            val hook = new NeigeMobDyingEvent(instance, instance.getIncoming());
+            if (!hook.call()) {
+                event.setReviveHealth(Math.min(hook.getReviveHealth(), instance.getMob().getMaxHealth()));
+                event.setCancelled(true);
+                return;
+            }
+        }
         val change = instance.intercept("dying", null, 0, null, null);
         if (change == null || change.getRevive() <= 0) return;
         event.setReviveHealth(change.getRevive());
@@ -360,20 +442,38 @@ public final class MobService implements Listener, AutoCloseable {
         });
         if (commit == null) return;
         if (event == null || event.isCancelled()) return;
+        val snapshot = instance.getSnapshot();
+        val killer = instance.getIncoming();
+        val spawner = instance.getSpawnerId();
+        val at = event.getEntity().getLocation();
         try {
             instance.finishDamage();
             events.killed(event);
-            val definitions = plugin.getDefinitions().getActive();
-            if (definitions != null) {
-                val definition = definitions.getMobs().get(instance.getSnapshot().getType());
-                val drop = definition == null ? null : MobItems.plan(plugin, event, instance, definition, definitions.getDropTables());
-                if (drop != null) commit.thenAcceptAsync(ok -> {
-                    if (ok && plugin.isEnabled()) drop.run();
-                });
-            }
         } catch (RuntimeException failure) {
             plugin.getLogger().log(Level.SEVERE, "怪物死亡动作执行失败 " + id, failure);
         }
+        val notify = NeigeMobDeathSettledEvent.hasListeners();
+        val scores = notify || NeigeMobDeathEvent.hasListeners() ? instance.contributions() : java.util.Map.<UUID, Double>of();
+        if (NeigeMobDeathEvent.hasListeners()) new NeigeMobDeathEvent(instance, op, killer, scores).call();
+        val definitions = plugin.getDefinitions().getActive();
+        val definition = definitions == null ? null : definitions.getMobs().get(snapshot.getType());
+        Runnable plan = null;
+        try {
+            if (definition != null) plan = MobItems.plan(plugin, event, instance, definition, definitions.getDropTables(), at);
+        } catch (RuntimeException failure) {
+            plugin.getLogger().log(Level.SEVERE, "怪物掉落计算失败 " + id, failure);
+        }
+        if (!notify && plan == null) return;
+        val drop = plan;
+        val world = at.getWorld().getUID();
+        commit.thenAcceptAsync(ok -> {
+            if (!ok || !plugin.isEnabled()) return;
+            Bukkit.getRegionScheduler().run(plugin, at, task -> {
+                if (notify) new NeigeMobDeathSettledEvent(snapshot, op, killer, scores, spawner,
+                        world, at.getX(), at.getY(), at.getZ()).call();
+                if (drop != null) drop.run();
+            });
+        });
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -412,7 +512,12 @@ public final class MobService implements Listener, AutoCloseable {
                 if (!destroyed) service.getLedger().loaded(id, false);
             }
         }
-        if (instance != null) instance.retire();
+        if (instance != null) {
+            instance.retire();
+            if (NeigeMobRemoveEvent.hasListeners()) {
+                new NeigeMobRemoveEvent(instance.getSnapshot(), instance.removalReason(destroyed)).call();
+            }
+        }
     }
 
     private void prepare(@NonNull Mob old) {

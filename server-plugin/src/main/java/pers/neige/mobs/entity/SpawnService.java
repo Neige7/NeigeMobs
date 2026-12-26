@@ -35,6 +35,8 @@ import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.world.WorldLoadEvent;
 import org.jetbrains.annotations.Nullable;
 import pers.neige.mobs.NeigeMobsPlugin;
+import pers.neige.mobs.event.NeigeMobSpawnEvent;
+import pers.neige.mobs.event.NeigeMobSpawnerCooldownEvent;
 import pers.neige.mobs.definition.DefinitionSet;
 import pers.neige.mobs.definition.DefinitionSet.Rule;
 import pers.neige.mobs.definition.SpawnIndex.ChunkKey;
@@ -383,7 +385,9 @@ public final class SpawnService implements Listener, AutoCloseable {
                     level == null ? definition.number("level") : level)) return failed(id, "CONDITION");
             if (plugin.getDefinitions().getActive() != definitions) return failed(id, "RELOADED");
             if (!active(definitions, id, rule)) return failed(id, "DISABLED");
-            val mob = plugin.getMobs().spawn(type, at, level, reservation, ticket);
+            val reason = ticket != null ? NeigeMobSpawnEvent.Reason.ENCOUNTER
+                    : rule.getType().equals("natural") ? NeigeMobSpawnEvent.Reason.NATURAL : NeigeMobSpawnEvent.Reason.SPAWNER;
+            val mob = plugin.getMobs().spawn(type, at, level, reservation, ticket, reason, id);
             if (mob == null || !mob.getMob().isValid() || mob.getMob().isDead()) return failed(id, "CANCELLED");
             val entity = mob.getMob();
             try {
@@ -515,7 +519,12 @@ public final class SpawnService implements Listener, AutoCloseable {
         val rule = definitions == null || slot == null ? null : definitions.getSpawners().get(slot.point().id());
         long until = killed && rule != null && rule.getParams().containsKey("cooldown")
                 ? System.currentTimeMillis() + (long) rule.number("cooldown") : 0;
-        return encounters.removed(id, op, killed, until);
+        val commit = encounters.removed(id, op, killed, until);
+        if (until > 0 && NeigeMobSpawnerCooldownEvent.hasListeners()) commit.thenAcceptAsync(ok -> {
+            if (ok && plugin.isEnabled()) Bukkit.getGlobalRegionScheduler().execute(plugin,
+                    () -> new NeigeMobSpawnerCooldownEvent(slot.point().world(), slot.point().id(), id, until).call());
+        });
+        return commit;
     }
 
     public void close() throws SQLException {

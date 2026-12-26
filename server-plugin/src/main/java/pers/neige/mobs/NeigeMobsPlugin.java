@@ -28,6 +28,9 @@ import pers.neige.mobs.entity.MobService;
 import pers.neige.mobs.migration.UpgradeCheck;
 import pers.neige.mobs.network.ClientLinks;
 import pers.neige.mobs.variable.VariableService;
+import pers.neige.mobs.api.NeigeMobsApi;
+import pers.neige.mobs.event.NeigeMobsReloadEvent;
+import pers.neige.mobs.event.NeigeMobsReloadedEvent;
 import pers.neige.neigeitems.NeigeItems;
 import pers.neige.neigeitems.manager.BaseActionManager;
 import pers.neige.neigeitems.manager.ItemManager;
@@ -38,6 +41,7 @@ public final class NeigeMobsPlugin extends JavaPlugin implements Listener {
     @Getter private final @NonNull UUID sessionId = UUID.randomUUID();
     @Getter private final @NonNull ClientLinks links = new ClientLinks(this);
     @Getter private final @NonNull MobService mobs = new MobService(this);
+    @Getter private final @NonNull NeigeMobsApi api = new NeigeMobsApi(this);
     @Getter private @Nullable BaseActionManager evaluatorManager;
     private @Nullable VariableService variables;
     private @Nullable Runnable upgradeNotice;
@@ -166,9 +170,23 @@ public final class NeigeMobsPlugin extends JavaPlugin implements Listener {
     }
 
     public @NonNull CompletableFuture<JsonObject> reloadDefinitions() {
-        return getDefinitions().reloadAsync(
+        if (NeigeMobsReloadEvent.hasListeners() && !new NeigeMobsReloadEvent().call()) {
+            val rejected = DefinitionStore.failure("CANCELLED", "附属取消了重载");
+            rejected.addProperty("applied", false);
+            val current = getDefinitions().getActive();
+            if (current != null) rejected.addProperty("active-revision", current.getRevision());
+            return CompletableFuture.completedFuture(rejected);
+        }
+        val result = getDefinitions().reloadAsync(
                 work -> getServer().getAsyncScheduler().runNow(this, ignored -> work.run()),
                 work -> getServer().getGlobalRegionScheduler().execute(this, work));
+        result.thenAccept(report -> {
+            if (isEnabled() && report.get("applied").getAsBoolean() && NeigeMobsReloadedEvent.hasListeners()) {
+                val revision = report.get("active-revision").getAsString();
+                getServer().getGlobalRegionScheduler().execute(this, () -> new NeigeMobsReloadedEvent(revision).call());
+            }
+        });
+        return result;
     }
 
     private void reply(@NonNull CommandSender sender, @NonNull JsonObject report) {

@@ -4,6 +4,83 @@ An add-on can look up a mob from a Bukkit entity, request a spawn or register a 
 
 Declare `depend: [NeigeMobs]` in the add-on's `plugin.yml`. Use `compileOnly` for the matching Paper API, NeigeMobs server JAR and the Gson types you use. Leave those dependencies out of your JAR. If you support Folia, adapt and verify region scheduling before declaring `folia-supported: true`. See [platform compatibility](compatibility-1201.md) for Java and Minecraft versions.
 
+## Unified API in 1.3.0
+
+After enable, call `NeigeMobsPlugin.getInstance().getApi()` to obtain `pers.neige.mobs.api.NeigeMobsApi`. Event listeners also need NeigeItems as a `compileOnly` dependency. Declare `depend: [NeigeMobs, NeigeItems]` at runtime. The previous `getMobs()` service is still available.
+
+| Task | API |
+| --- | --- |
+| Active definitions | `revision()`, `mobIds()`, `skillIds()`, `castableSkillIds()`, `spawnerIds()`, `dropTableIds()`, `variableIds()`. Refresh these read-only snapshots after a successful reload. Throws `NO_ACTIVE_DEFINITIONS` if nothing has loaded |
+| Local operations | `find(entity)`, `isMob(entity)`, `spawn(type, at)`, `spawn(type, at, level)`. Lookup and spawn can return null. Check that the destination chunk is loaded |
+| Scheduling by UUID | `activeIds()` and `activeIds(type)` copy the active UUID index, including registering instances and excluding pending clears. `runIfReady(plugin, uuid, action)` reports scheduling acceptance. It skips unavailable, dead or unready mobs at execution and never loads chunks |
+| Skills and signals | `cast(entity, skillId, triggerUuid)` runs locally. `signal(entity, name, senderUuid)` reports queue acceptance. Both allow a null third argument |
+| Services | `mobs()`, `spawners()`, `variables()`, `hasClient(player)`, `reload()` and the three `kill` methods below |
+
+Direct casts use the `api` context. Only skills in `castableSkillIds()` can run directly. Validation follows nested references and rejects skills requiring a synchronous damage event, imminent death or an enclosing selection. Unknown or incompatible skills, reentry on a busy caster, failed root conditions, cancellation and insufficient root charges return `false`. A `true` result indicates invocation. Check hits and delayed effects separately. To act again from a listener, schedule a later entity tick. Check caller permissions first.
+
+```java
+var api = NeigeMobsPlugin.getInstance().getApi();
+api.runIfReady(this, uuid, mob -> {
+    if (mob.getSnapshot().getType().equals("ruins:sentry")) {
+        mob.signal("rally", null);
+    }
+});
+```
+
+## Bukkit events
+
+Each concrete event in `pers.neige.mobs.event` has its own `HandlerList`. Implement `Listener` and call `getServer().getPluginManager().registerEvents(this, this)` in `onEnable`. Classes implementing `MobEvent` expose `getInstance()`, `getEntity()`, `getMobId()` and `getUuid()`. Access live entities only on the owning thread. Pass UUIDs across regions. Use `getSnapshot()` on removal and settlement. Regions can call listeners concurrently. Avoid blocking, synchronous database work and recursive calls to the same operation.
+
+These handlers cap the sentry's spawn level and log a committed death. Import `org.bukkit.event.EventHandler` and the two concrete event classes.
+
+```java
+@EventHandler(ignoreCancelled = true)
+public void onSpawn(NeigeMobSpawnEvent event) {
+    if (!event.getMobId().equals("ruins:sentry")) return;
+    if (event.getLevel() > 10) event.setLevel(10);
+}
+
+@EventHandler
+public void onSettled(NeigeMobDeathSettledEvent event) {
+    if (!event.getSnapshot().getType().equals("ruins:sentry")) return;
+    getLogger().info("Settled " + event.getOperationId());
+}
+```
+
+### Spawning, combat and settlement
+
+| Event | Timing and controls |
+| --- | --- |
+| `NeigeMobSpawnEvent` | Before creation. Cancel or set a positive level. Location is a copy. Reasons are `DIRECT`, `SUMMON`, `SPAWNER`, `NATURAL` and `ENCOUNTER`. Read `getSpawnerId()` when present. Cancellation releases the reservation |
+| `NeigeMobSpawnedEvent`, `NeigeMobLoadEvent` | First active tick after successful registration for a birth or a restore, including reuse of the same Java object. A mob leaving before that tick may never signal activation |
+| `NeigeMobRemoveEvent` | Leaving the world for `UNLOAD`, `DESPAWN`, `CLEAR` or `DEATH`. Do not issue rewards here |
+| `NeigeMobInteractEvent`, `NeigeMobTargetChangeEvent` | Cancel main-hand interaction or observe an accepted target change. A cleared target has a null UUID |
+| `NeigeMobAttackEvent`, `NeigeMobDamageEvent`, `NeigeMobHealEvent` | Attacker first, then victim. Healing is separate. Each runs before its corresponding YAML interception. Use `setAmount` to adjust the base amount or cancel the original event. Later listeners may still modify it |
+| `NeigeMobHurtEvent`, `NeigeMobKillEvent` | Actual health change on survival, or a kill from the attacker's perspective with victim UUID and player flag |
+| `NeigeMobDyingEvent` | Death reserved. Before `dying`, request revival with `setReviveHealth` and `setCancelled(true)`. Defaults to 1 point, capped at max health |
+| `NeigeMobDeathEvent` | Vanilla death confirmed with lethal contribution included. Read `getKillerId()`, `getContributions()` and `getOperationId()`. Cannot be cancelled |
+| `NeigeMobLootEvent` | Once per allocated NM reward. Cancel that reward or adjust item count (1–64) or experience (1–32767). Experience has a null `getItemId()`. Public drops have a null `getRecipientId()`. Vanilla drops are unaffected |
+| `NeigeMobDeathSettledEvent` | After successful ledger commit on the death location's owner, before NM drops. Contains the snapshot, operation UUID, contributions, spawner and coordinates. Also fires when no extra loot is configured |
+| `NeigeMobSpawnerCooldownEvent` | Global notification after a committed spawner cooldown. The requested deadline is in epoch milliseconds. Other deaths can extend it |
+
+**Issue rewards requiring a committed death only from `NeigeMobDeathSettledEvent`.** Deduplicate by operation UUID. Avoid duplicating payments in vanilla death, confirmed death or removal listeners. Successful revivals and administrative clears skip settlement. Shutdown or an unavailable region can prevent notification after a commit. There is no replay on restart. Confirm item delivery and external writes separately. See [crash recovery](upgrading.md).
+
+### Skills, state and administration
+
+| Event | Timing and controls |
+| --- | --- |
+| `NeigeMobSignalEvent`, `NeigeMobTriggerEvent` | Cancel signal receipt at dequeue. The trigger event fires once per dispatch with a matching YAML binding. Cancelling skips the bindings and leaves the game action intact |
+| `NeigeMobSkillCastEvent`, `NeigeMobSkillCastEndEvent` | Named Java, YAML and JS casts can be cancelled after root conditions pass. End signals normal return. Outer actions and their cooldowns remain in effect. Delayed effects can continue |
+| `NeigeMobSkillTargetEvent` | After an action selects entities, call `exclude(uuid)` or cancel the batch. Listeners cannot introduce foreign targets. Condition counts and position selections bypass this event |
+| `NeigeMobProjectileHitEvent`, `NeigeMobSkillHitEvent` | Cancel a skill projectile's impact after immunity checks, or observe confirmed direct skill and projectile hits |
+| `NeigeMobAuraEvent` | Per-layer `START` and `STOP`, including replacement, expiry, dispel and cleanup |
+| `NeigeMobPhaseChangeEvent`, `NeigeMobLevelChangeEvent`, `NeigeMobThreatChangeEvent` | After saving phase or level, or changing a target score. Shared scores notify on the initiating mob only. Capacity eviction and whole-table replacements skip individual notifications |
+| `NeigeMobVariableChangeEvent`, `NeigeMobsVariableChangeEvent` | The first covers mobs, the second players, worlds, spawners and server scope. In-memory transitions run on the writer thread. Null means absent. Equal values, failed conditional writes, natural expiry and cast locals emit nothing |
+| `NeigeMobsClearEvent` | One global notification after a committed administrative clear and removal scheduling. Two null selectors mean all. The count includes loaded matches only |
+| `NeigeMobsReloadEvent`, `NeigeMobsReloadedEvent` | Cancel a command or `reload()` on the requesting thread for `applied=false`. Successful publication schedules a global revision notification. Startup and offline previews skip these events |
+
+To verify, cancel a spawn and check that the next request can acquire the slot. Cancel the first death and verify that the revived mob retains the slot without producing extra loot. A subsequent kill should yield a single committed operation ID. Clear a different mob and verify that no settlement follows.
+
 ## Register a condition and spawn a wolf at a player
 
 The plugin entry point below is `example.GatePlugin`. It registers `ruins:opening` on enable and releases its skill extensions on disable. Call `spawnHere` from your own player command or interaction after checking permissions. Make sure the [sentry](../../../../../server-plugin/src/main/resources/mobs/sentry.yml) and its dependencies have loaded. Registering the condition alone does not spawn anything.

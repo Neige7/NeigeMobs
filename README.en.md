@@ -1,4 +1,4 @@
-# NeigeMobs 1.2.2
+# NeigeMobs 1.3.0
 
 [简体中文](README.md) · **English**
 
@@ -12,6 +12,8 @@
 | Mobs and spawning | [Types](docs/i18n/en/docusaurus-plugin-content-docs/current/mob-types.md) · [Stats and levels](docs/i18n/en/docusaurus-plugin-content-docs/current/attributes-and-levels.md) · [AI goals](docs/i18n/en/docusaurus-plugin-content-docs/current/ai-goals.md) · [Bosses and minions](docs/i18n/en/docusaurus-plugin-content-docs/current/bosses.md) · [Spawners](docs/i18n/en/docusaurus-plugin-content-docs/current/spawning.md) · [Equipment and loot](docs/i18n/en/docusaurus-plugin-content-docs/current/loot.md) |
 | Skills and combat | [Skills](docs/i18n/en/docusaurus-plugin-content-docs/current/skill-system.md) · [Combat events](docs/i18n/en/docusaurus-plugin-content-docs/current/combat-events.md) · [Conditions and targets](docs/i18n/en/docusaurus-plugin-content-docs/current/conditions-and-targets.md) · [State and variables](docs/i18n/en/docusaurus-plugin-content-docs/current/state-and-variables.md) · [JavaScript](docs/i18n/en/docusaurus-plugin-content-docs/current/javascript.md) · [Client effects](docs/i18n/en/docusaurus-plugin-content-docs/current/client-effects.md) |
 | Development | [Server API](docs/i18n/en/docusaurus-plugin-content-docs/current/server-api.md) · [Upgrades](docs/i18n/en/docusaurus-plugin-content-docs/current/upgrading.md) · [Troubleshooting](docs/i18n/en/docusaurus-plugin-content-docs/current/troubleshooting.md) · [Source and builds](docs/i18n/en/docusaurus-plugin-content-docs/current/source-guide.md) |
+
+1.3.0 adds a [Java API and Bukkit events](docs/i18n/en/docusaurus-plugin-content-docs/current/server-api.md). Use `getApi()` for lookups, spawning and owner-thread tasks. Add-ons can intercept combat and skills and track committed deaths by operation UUID. Existing service access remains available. [No manual migration is required](docs/i18n/en/migrations/1.3.0.md).
 
 ## Installation
 

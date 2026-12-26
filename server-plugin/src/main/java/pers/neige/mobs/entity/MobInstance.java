@@ -32,6 +32,14 @@ import pers.neige.mobs.combat.CombatChange;
 import pers.neige.mobs.combat.CombatPoint;
 import pers.neige.mobs.combat.HurtSkills;
 import pers.neige.mobs.common.MobSnapshot;
+import pers.neige.mobs.event.NeigeMobHurtEvent;
+import pers.neige.mobs.event.NeigeMobLevelChangeEvent;
+import pers.neige.mobs.event.NeigeMobLoadEvent;
+import pers.neige.mobs.event.NeigeMobPhaseChangeEvent;
+import pers.neige.mobs.event.NeigeMobRemoveEvent;
+import pers.neige.mobs.event.NeigeMobSkillHitEvent;
+import pers.neige.mobs.event.NeigeMobSpawnEvent;
+import pers.neige.mobs.event.NeigeMobSpawnedEvent;
 import pers.neige.mobs.definition.DefinitionSet;
 import pers.neige.mobs.definition.DefinitionSet.Rule;
 import pers.neige.mobs.variable.VariableSet;
@@ -95,10 +103,28 @@ public final class MobInstance {
     private boolean ended;
     @Getter(lombok.AccessLevel.PACKAGE) private boolean resuming;
     private @Nullable EntityDeathEvent death;
+    private boolean activating;
+    private NeigeMobSpawnEvent.@Nullable Reason birth;
 
     void register(@NonNull CompletableFuture<Boolean> commit) {
         registration = commit;
         detached = false;
+        activating = true;
+        birth = null;
+    }
+
+    void spawnReason(NeigeMobSpawnEvent.@NonNull Reason reason) {
+        birth = reason;
+    }
+
+    NeigeMobRemoveEvent.@NonNull Reason removalReason(boolean destroyed) {
+        if (clearing) return NeigeMobRemoveEvent.Reason.CLEAR;
+        if (ended || resuming && death != null && !death.isCancelled()) return NeigeMobRemoveEvent.Reason.DEATH;
+        return destroyed ? NeigeMobRemoveEvent.Reason.DESPAWN : NeigeMobRemoveEvent.Reason.UNLOAD;
+    }
+
+    public @Nullable String getSpawnerId() {
+        return spawnPoint == null ? null : spawnPoint.id();
     }
 
     /** 仅在所属区域读取。出生登记尚未提交或正在处理死亡时不可战斗。 */
@@ -202,6 +228,23 @@ public final class MobInstance {
         return encounter == null ? List.of() : encounter.children();
     }
 
+    /** 同一实体的嵌套施法交给技能节点，附属入口不能重置当前施法的预算。 */
+    public boolean cast(@NonNull String skill, @Nullable UUID trigger) {
+        checkOwner();
+        if (!isReady() || intercepting) return false;
+        val active = NeigeMobsPlugin.getInstance().getDefinitions().getActive();
+        if (active == null || !active.getApiSkills().contains(skill)) return false;
+        val depth = DEPTH.get();
+        if (depth >= 8) return false;
+        DEPTH.set(depth + 1);
+        try {
+            return skills.cast(active, skill, trigger, entity.getHealth(), entity.getMaxHealth());
+        } finally {
+            if (depth == 0) DEPTH.remove();
+            else DEPTH.set(depth);
+        }
+    }
+
     public boolean signal(@NonNull String name, @Nullable UUID sender) {
         checkOwner();
         if (name.isBlank() || name.length() > 128 || name.chars().anyMatch(Character::isISOControl)
@@ -220,6 +263,13 @@ public final class MobInstance {
     // 只在本实体的区域刻切换。每次成功编译生成新的 revision 对象，未配置 AI 时无需分配控制器。
     void beforeTick() {
         try {
+            if (activating) {
+                activating = false;
+                if (birth != null) {
+                    if (NeigeMobSpawnedEvent.hasListeners()) new NeigeMobSpawnedEvent(this, birth, getSpawnerId()).call();
+                } else if (NeigeMobLoadEvent.hasListeners()) new NeigeMobLoadEvent(this).call();
+                if (!isReady() || !entity.isValid() || entity.isDead()) return;
+            }
             val plugin = NeigeMobsPlugin.getInstance();
             skills.tickThreat();
             if (bars != null && entity.getTicksLived() % 5 == 0) syncBars();
@@ -838,7 +888,9 @@ public final class MobInstance {
         if (depth >= 8) return;
         DEPTH.set(depth + 1);
         try {
-            skills.hurt(active, snapshot.getType(), attacker, before, entity.getHealth(), entity.getMaxHealth(), null);
+            val health = entity.getHealth();
+            skills.hurt(active, snapshot.getType(), attacker, before, health, entity.getMaxHealth(), null);
+            if (NeigeMobHurtEvent.hasListeners()) new NeigeMobHurtEvent(this, attacker, before, health).call();
         } catch (RuntimeException error) {
             plugin.getLogger().log(Level.WARNING, "技能执行失败 " + snapshot.getType() + " " + active.getRevision(), error);
         } finally {
@@ -848,6 +900,8 @@ public final class MobInstance {
     }
 
     private final class CombatActor implements HurtSkills.Actor {
+        public @NonNull MobInstance instance() { return MobInstance.this; }
+
         public boolean live() {
             return true;
         }
@@ -1010,11 +1064,13 @@ public final class MobInstance {
             if (target == null || !dying && (!entity.isValid() || entity.isDead())) return;
             val active = NeigeMobsPlugin.getInstance().getDefinitions().getActive();
             val definition = active == null ? null : active.getMobs().get(snapshot.getType());
-            boolean track = !dying && definition != null && definition.getParams().containsKey("has-skill-hit");
+            boolean bound = definition != null && definition.getParams().containsKey("has-skill-hit");
+            boolean track = !dying && (bound || NeigeMobSkillHitEvent.hasListeners());
             double before = track ? target.getHealth() + target.getAbsorptionAmount() : 0;
             target.damage(amount, entity);
             if (track && target.getHealth() + target.getAbsorptionAmount() < before && entity.isValid() && !entity.isDead()) {
-                encounter().enqueue(active, "skill-hit", null, id, encounter.hops + 1);
+                if (bound) encounter().enqueue(active, "skill-hit", null, id, encounter.hops + 1);
+                if (NeigeMobSkillHitEvent.hasListeners()) new NeigeMobSkillHitEvent(MobInstance.this, id, false).call();
             }
         }
 
@@ -1445,10 +1501,12 @@ public final class MobInstance {
     public void setPhase(int phase) {
         checkOwner();
         if (snapshot.getPhase() == phase) return;
+        val previous = snapshot.getPhase();
         val next = snapshot.withPhase(phase);
         entity.getPersistentDataContainer().set(KEY, PersistentDataType.BYTE_ARRAY, next.encode());
         snapshot = next;
         NeigeMobsPlugin.getInstance().getLinks().changed(this, null, null);
+        if (NeigeMobPhaseChangeEvent.hasListeners()) new NeigeMobPhaseChangeEvent(this, previous, phase).call();
     }
 
     public void setLevel(@NonNull String mode, double value) {
@@ -1473,6 +1531,7 @@ public final class MobInstance {
             throw failure;
         }
         save();
+        if (NeigeMobLevelChangeEvent.hasListeners()) new NeigeMobLevelChangeEvent(this, previous.getLevel(), next).call();
     }
 
     public void warn(@NonNull String message) {

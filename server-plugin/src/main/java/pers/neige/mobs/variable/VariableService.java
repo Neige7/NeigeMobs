@@ -18,6 +18,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.world.WorldLoadEvent;
 import org.bukkit.event.world.WorldUnloadEvent;
+import org.jetbrains.annotations.Nullable;
 import pers.neige.mobs.NeigeMobsPlugin;
 import pers.neige.mobs.definition.DefinitionStore;
 import pers.neige.mobs.variable.VariableSet.State;
@@ -53,15 +54,16 @@ public final class VariableService implements Listener, AutoCloseable, NumericSc
             local.close();
             throw failure;
         }
-        server = open("server", "server/");
+        server = open("server", "server/", null, null);
         for (val world : Bukkit.getWorlds()) load(world.getUID());
         Bukkit.getPluginManager().registerEvents(this, plugin);
         task = Bukkit.getAsyncScheduler().runAtFixedRate(plugin, ignored -> save(), 5, 5, TimeUnit.SECONDS);
     }
 
-    private @NonNull VariableSet open(@NonNull String scope, @NonNull String key) {
+    private @NonNull VariableSet open(@NonNull String scope, @NonNull String key, @Nullable UUID world,
+                                      @Nullable String spawner) {
         if (closed) throw new IllegalStateException("STALE");
-        val handle = new VariableSet(scope, key, definitions::getActive, local.entries.values);
+        val handle = new VariableSet(scope, key, definitions::getActive, local.entries.values, world, spawner);
         if (saveFailed) handle.transition(State.SAVE_FAILED);
         return handle;
     }
@@ -99,7 +101,7 @@ public final class VariableService implements Listener, AutoCloseable, NumericSc
         val active = definitions.getActive();
         if (active == null || !active.getSpawners().containsKey(id)) throw new IllegalArgumentException("UNKNOWN_SPAWNER " + id);
         val key = world + "/" + id + "#";
-        return spawners.computeIfAbsent(key, ignored -> open("spawner", "spawner/" + key));
+        return spawners.computeIfAbsent(key, ignored -> open("spawner", "spawner/" + key, world, id));
     }
 
     public synchronized void unloadSpawner(@NonNull UUID world, @NonNull String id) {
@@ -108,7 +110,7 @@ public final class VariableService implements Listener, AutoCloseable, NumericSc
     }
 
     private synchronized void load(@NonNull UUID id) {
-        worlds.computeIfAbsent(id, ignored -> open("world", "world/" + id + "/"));
+        worlds.computeIfAbsent(id, ignored -> open("world", "world/" + id + "/", id, null));
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

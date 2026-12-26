@@ -32,6 +32,28 @@ class ScriptCastTest {
     }
 
     @Test
+    void apiCastsCheckNestedSkillsWithoutBorrowingDamageOrSelectionContext() {
+        val result = DefinitionCompiler.compile(Map.of("skills/api.yml", """
+                # 主动施法可传入触发者。
+                test:hit: {type: damage, params: {amount: 1}, selector: {type: trigger}}
+                # 允许嵌套调用。
+                test:outer: {type: cast, params: {skill: test:hit}}
+                # 同步伤害动作需要原始事件。
+                test:cancel: {type: cancel-event}
+                # 引用链不能绕过校验。
+                test:indirect: {type: cast, params: {skill: test:cancel}}
+                # 外部调用不提供已选列表。
+                test:selected: {type: swing, selector: {type: selected}}
+                # 仅濒死事件有复活上下文。
+                test:revive: {type: revive, params: {unit: points, value: 1}}
+                """), Map.of());
+        assertNotNull(result.getDefinitions(), result.getReport()::toString);
+        val ids = result.getDefinitions().getApiSkills();
+        assertEquals(java.util.Set.of("test:outer", "test:hit"), ids);
+        assertThrows(UnsupportedOperationException.class, () -> ids.add("test:cancel"));
+    }
+
+    @Test
     void fragmentUsesTheActiveSkillsAndKeepsExistenceChecksOptional() {
         val active = compile("ctx.cast('test:known')", "test:known: {type: cancel}").getDefinitions();
         val source = "type: js\nparams:\n  content: ctx.cast('test:known')";

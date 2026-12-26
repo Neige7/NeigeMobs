@@ -48,7 +48,7 @@ final class PlayerVariables implements Supplier, AutoCloseable {
         });
         try {
             val loaded = storage.load(id);
-            val values = new VariableSet("player", "", plugin.getDefinitions()::getActive, loaded.getData().values);
+            val values = new VariableSet("player", "", plugin.getDefinitions()::getActive, loaded.getData().values, id, null);
             val session = new Session(values, loaded.getData(), delta -> storage.save(id, loaded.getBackend(), delta));
             login.session = session;
             if (closed || logins.get(id) != login || UserManager.INSTANCE.get(id) != user) {

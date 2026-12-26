@@ -46,3 +46,11 @@ bstats:
   summary: "后端新增 bStats 基础统计（36294），无需手动迁移。如需关闭，在 plugins/bStats/config.yml 中设置 enabled: false 并重启后端。"
   # 现有共享设置继续生效。
   critical: false
+# 双版本附属接口和 Bukkit 事件。
+addon-events:
+  # 本条提示对应的发布版本。
+  version: "1.3.0"
+  # 附属按需使用新接口。
+  summary: "新增 getApi() 与 Bukkit 事件。无需手动迁移。死亡奖励请只监听 NeigeMobDeathSettledEvent，避免重复发放。"
+  # 旧接口和配置继续生效。
+  critical: false

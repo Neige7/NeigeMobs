@@ -18,6 +18,7 @@ import pers.neige.mobs.combat.CombatPoint;
 import pers.neige.mobs.combat.HurtSkills;
 import pers.neige.mobs.definition.DefinitionSet;
 import pers.neige.mobs.definition.DefinitionSet.Rule;
+import pers.neige.mobs.event.NeigeMobSignalEvent;
 
 /** 未配置事件、冷却或召唤关系的怪物无需分配此对象。 */
 @RequiredArgsConstructor
@@ -320,7 +321,10 @@ final class MobEncounter {
         val rule = definitions.getMobs().get(self.getSnapshot().getType());
         if (rule == null) return;
         try {
-            if (signal != null && event.equals("signal")) self.receivedSignal(signal);
+            if (signal != null && event.equals("signal")) {
+                if (NeigeMobSignalEvent.hasListeners() && !new NeigeMobSignalEvent(self, signal, sender).call()) return;
+                self.receivedSignal(signal);
+            }
             val actions = event.equals("timer") ? timers : rule.getActions();
             double health = mob.getHealth();
             skills.dispatch(definitions, actions, event, signal, sender, health, health, mob.getMaxHealth(), null, age);

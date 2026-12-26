@@ -19,6 +19,10 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.Nullable;
 import pers.neige.mobs.NeigeMobsPlugin;
+import pers.neige.mobs.event.NeigeMobAuraEvent;
+import pers.neige.mobs.event.NeigeMobProjectileHitEvent;
+import pers.neige.mobs.event.NeigeMobSkillHitEvent;
+import pers.neige.mobs.event.NeigeMobSpawnEvent;
 import pers.neige.mobs.combat.CombatPoint;
 import pers.neige.mobs.definition.DefinitionSet;
 import pers.neige.mobs.definition.DefinitionSet.Rule;
@@ -201,9 +205,11 @@ final class CombatEffects {
         }, () -> {
             // 附属可能在光环期间首次接管本属性，此时旧 Bukkit 包装对象指向原来的 NMS 实例。
             if (modifier != null) owner.getMob().getAttribute(NmsAccess.SPEED).removeModifier(modifier);
+            if (NeigeMobAuraEvent.hasListeners()) new NeigeMobAuraEvent(owner, name, NeigeMobAuraEvent.Stage.STOP).call();
         });
         aura.onEnd = end;
         add(aura);
+        if (NeigeMobAuraEvent.hasListeners()) new NeigeMobAuraEvent(owner, name, NeigeMobAuraEvent.Stage.START).call();
     }
 
     void tongue(@NonNull Frog frog, @NonNull LivingEntity target, @NonNull Rule rule) {
@@ -270,7 +276,7 @@ final class CombatEffects {
         if (link == null) return;
         MobInstance child = null;
         try {
-            child = plugin.getMobs().spawn(rule.text("mob"), at);
+            child = plugin.getMobs().spawn(rule.text("mob"), at, null, null, null, NeigeMobSpawnEvent.Reason.SUMMON, null);
         } finally {
             if (child == null) link.release();
         }
@@ -436,6 +442,10 @@ final class CombatEffects {
         val group = (String) rule.getParams().getOrDefault("group", rule.getSource());
         long now = TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
         if (!immunity.permits(group, id, now)) return false;
+        if (NeigeMobProjectileHitEvent.hasListeners()) {
+            val hit = new NeigeMobProjectileHitEvent(owner, id, at.getX(), at.getY(), at.getZ());
+            if (!hit.call() || removed || !owner.isReady() || !victim.isValid() || victim.isDead()) return false;
+        }
         if (rule.getParams().containsKey("amount")) {
             double before = victim.getHealth() + victim.getAbsorptionAmount();
             double amount = owner.damageAmount(rule);
@@ -447,6 +457,7 @@ final class CombatEffects {
         }
         if (!removed && plugin.getDefinitions().getActive() == generation && owner.getMob().isValid() && !owner.getMob().isDead()) {
             owner.encounter().impact(generation, rule, id, at);
+            if (NeigeMobSkillHitEvent.hasListeners()) new NeigeMobSkillHitEvent(owner, id, true).call();
             return true;
         }
         return false;

@@ -37,6 +37,17 @@ class CombatScoresTest {
     }
 
     @Test
+    void reportedScoreMatchesRemovedThreat() {
+        val scores = new CombatScores();
+        scores.change(TARGET, 5, false);
+        assertEquals(0, scores.scale(TARGET, -1));
+        assertEquals(0, scores.size());
+        scores.change(TARGET, 5, false);
+        assertEquals(0, scores.divide(TARGET, -2));
+        assertEquals(0, scores.size());
+    }
+
+    @Test
     void topRaisesAnEntryAboveTheCurrentHighest() {
         var scores = new CombatScores();
         var first = UUID.randomUUID();

@@ -8,6 +8,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.persistence.PersistentDataType;
 import org.jetbrains.annotations.Nullable;
 import pers.neige.mobs.NeigeMobsPlugin;
+import pers.neige.mobs.event.NeigeMobVariableChangeEvent;
 import pers.neige.mobs.definition.DefinitionSet.Rule;
 import pers.neige.mobs.variable.Variables;
 
@@ -164,8 +165,13 @@ public final class MobVariables implements Variables {
 
     private void write(@NonNull String name, @NonNull Rule rule, @NonNull Object value, long now) {
         val item = Value.of(rule, value, now);
+        val notify = NeigeMobVariableChangeEvent.hasListeners();
+        val old = notify ? read(name, rule, now) : null;
         if (table == null) table = new NumberTable();
         table.put(name, item, now);
+        if (notify && (old == null || !old.matches(item.getValue()))) {
+            new NeigeMobVariableChangeEvent(mob, name, old == null ? null : old.getValue(), item.getValue()).call();
+        }
     }
 
     public double add(@NonNull String name, double delta) {
@@ -214,7 +220,10 @@ public final class MobVariables implements Variables {
     public boolean remove(@NonNull String name) {
         mob.checkOwner();
         if (PHASE.equals(name)) throw new IllegalArgumentException("REQUIRED_PHASE");
-        return read(name, definition(name), System.currentTimeMillis()) != null && table.remove(name);
+        val old = read(name, definition(name), System.currentTimeMillis());
+        if (old == null || !table.remove(name)) return false;
+        if (NeigeMobVariableChangeEvent.hasListeners()) new NeigeMobVariableChangeEvent(mob, name, old.getValue(), null).call();
+        return true;
     }
 
     private @Nullable Value read(@NonNull String name, @NonNull Rule rule, long now) {

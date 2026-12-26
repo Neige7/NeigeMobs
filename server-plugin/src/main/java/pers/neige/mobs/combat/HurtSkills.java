@@ -25,6 +25,12 @@ import pers.neige.mobs.script.ScriptCall;
 import pers.neige.mobs.script.ScriptProgram;
 import pers.neige.mobs.script.ScriptProgram.ContextReads;
 import pers.neige.mobs.variable.VariableSet;
+import pers.neige.mobs.entity.MobInstance;
+import pers.neige.mobs.event.NeigeMobSkillCastEvent;
+import pers.neige.mobs.event.NeigeMobSkillCastEndEvent;
+import pers.neige.mobs.event.NeigeMobSkillTargetEvent;
+import pers.neige.mobs.event.NeigeMobThreatChangeEvent;
+import pers.neige.mobs.event.NeigeMobTriggerEvent;
 import pers.neige.mobs.variable.Numbers;
 import pers.neige.mobs.variable.Variables;
 import pers.neige.neigeitems.action.ActionContext;
@@ -33,6 +39,7 @@ import pers.neige.neigeitems.action.ActionContext;
 @RequiredArgsConstructor
 public final class HurtSkills {
     public interface Actor {
+        default @Nullable MobInstance instance() { return null; }
         default boolean live() { return false; }
         default @Nullable org.bukkit.entity.Player localPlayer(@NonNull UUID id) { return null; }
         int phase();
@@ -138,7 +145,46 @@ public final class HurtSkills {
     }
 
     public double forceThreat(@NonNull UUID id) {
-        return threat.top(id);
+        return changeThreat(id, "top", 0);
+    }
+
+    // 召唤物可能跨区域共享仇恨。只在锁内捕获前后值，附属回调必须离开锁后执行。
+    private double changeThreat(@NonNull UUID id, @NonNull String mode, double value) {
+        val mob = actor.instance();
+        if (mob == null || !NeigeMobThreatChangeEvent.hasListeners()) return updateThreat(id, mode, value);
+        double before, after;
+        synchronized (threat) {
+            before = threat.get(id);
+            after = updateThreat(id, mode, value);
+        }
+        if (before != after) new NeigeMobThreatChangeEvent(mob, id, before, after).call();
+        return after;
+    }
+
+    private double updateThreat(@NonNull UUID id, @NonNull String mode, double value) {
+        return switch (mode) {
+            case "top" -> threat.top(id);
+            case "add" -> threat.change(id, value, true);
+            case "set" -> threat.change(id, value, false);
+            case "remove", "reset" -> threat.change(id, 0, false);
+            case "multiply" -> threat.scale(id, value);
+            case "divide" -> threat.divide(id, value);
+            default -> throw new IllegalArgumentException("UNKNOWN_THREAT_MODE " + mode);
+        };
+    }
+
+    private void clearThreat() {
+        val mob = actor.instance();
+        if (mob == null || !NeigeMobThreatChangeEvent.hasListeners()) {
+            threat.clear();
+            return;
+        }
+        java.util.Map<UUID, Double> removed;
+        synchronized (threat) {
+            removed = threat.snapshot();
+            threat.clear();
+        }
+        removed.forEach((id, score) -> new NeigeMobThreatChangeEvent(mob, id, score, 0).call());
     }
 
     public @NonNull java.util.Map<UUID, Double> contributions() {
@@ -182,7 +228,7 @@ public final class HurtSkills {
         }
         val valid = actor.valid(id);
         if (!valid || !actor.hostile(id)) {
-            if (!valid) threat.change(id, 0, false);
+            if (!valid) changeThreat(id, "remove", 0);
             unreachableTicks = 0;
             actor.target(highest());
             return;
@@ -196,8 +242,8 @@ public final class HurtSkills {
             unreachableTicks = 0;
             return;
         }
-        if (++unreachableTicks >= dropUnreachableTicks) threat.change(id, 0, false);
-        else if (threat.scale(id, .96) > 0) return;
+        if (++unreachableTicks >= dropUnreachableTicks) changeThreat(id, "remove", 0);
+        else if (changeThreat(id, "multiply", .96) > 0) return;
         unreachableTicks = 0;
         actor.target(highest());
     }
@@ -210,13 +256,25 @@ public final class HurtSkills {
         return threat.highest(id -> actor.hostile(id) && eligible.test(id));
     }
 
+    public boolean cast(@NonNull DefinitionSet definitions, @NonNull String id, @Nullable UUID trigger,
+                        double health, double max) {
+        if (running || !definitions.getApiSkills().contains(id)) return false;
+        running = true;
+        try (val cast = new Cast(definitions, trigger, health, health, max, null,
+                actor.position(actor.caster()), "api", null, null)) {
+            return cast.named(id, 0);
+        } finally {
+            running = false;
+        }
+    }
+
     public void hurt(@NonNull DefinitionSet definitions, @NonNull String type, @Nullable UUID attacker,
                      double before, double after, double max, @Nullable JsonArray trace) {
         if (after <= 0 || after >= before || max <= 0) return;
         val mob = definitions.getMobs().get(type);
         if (mob == null) return;
         if (attacker != null && actor.valid(attacker) && !attacker.equals(actor.caster())) {
-            if (threatFromDamage && actor.hostile(attacker)) threat.change(attacker, before - after, true);
+            if (threatFromDamage && actor.hostile(attacker)) changeThreat(attacker, "add", before - after);
             contribution.change(attacker, before - after, true);
         }
         dispatch(definitions, mob.getActions(), "hurt", null, attacker, before, after, max, trace, 0);
@@ -243,6 +301,8 @@ public final class HurtSkills {
                         && !("spawn-or-load".equals(trigger) && (event.equals("spawn") || event.equals("load")))) continue;
                 if (signal != null && !signal.equals(rule.getParams().get("event-signal"))) continue;
                 if ("timer".equals(event) && age % (int) rule.number("event-interval") != 0) continue;
+                if (cast == null && actor.instance() != null && NeigeMobTriggerEvent.hasListeners()
+                        && !new NeigeMobTriggerEvent(actor.instance(), event, sender, signal).call()) return;
                 if (cast == null) cast = new Cast(definitions, sender, before, after, max, trace,
                         actor.position(actor.caster()), event, signal, change);
                 cast.apply(rule, 0);
@@ -669,17 +729,41 @@ public final class HurtSkills {
         }
 
         private void apply(@NonNull Rule binding, int depth, boolean matched, @Nullable ActionContext choice) {
-            if (cancelled) return;
+            apply(binding, depth, matched, choice, null);
+        }
+
+        private boolean named(@NonNull String id, int depth) {
+            return apply(definitions.getSkills().get(id), depth, false, null, id);
+        }
+
+        private boolean apply(@NonNull Rule binding, int depth, boolean matched, @Nullable ActionContext choice,
+                              @Nullable String skillId) {
+            if (cancelled) return false;
             if (--remaining < 0 || depth > 128) throw new IllegalStateException("SKILL_LIMIT " + binding.getSource());
-            if (!matched && !matches(binding.getConditions())) return;
-            if (binding.getParams().containsKey("cooldown-ticks") && !actor.activate(binding)) return;
+            if (!matched && !matches(binding.getConditions())) return false;
+            val mob = skillId == null ? null : actor.instance();
+            if (mob != null && NeigeMobSkillCastEvent.hasListeners()) {
+                if (!new NeigeMobSkillCastEvent(mob, skillId, event, attacker).call()) return false;
+                if (!event.equals("dying") && !event.equals("death") && !mob.isReady()) return false;
+            }
+            if (binding.getParams().containsKey("cooldown-ticks") && !actor.activate(binding)) return false;
             val rule = choice == null ? resolve(binding, null) : DynamicValue.resolve(binding, choice);
+            if (rule.getType().equals("charges") && !actor.consume(rule)) return false;
+            execute(rule, depth);
+            if (mob != null && NeigeMobSkillCastEndEvent.hasListeners()) {
+                new NeigeMobSkillCastEndEvent(mob, skillId, event, attacker).call();
+            }
+            return true;
+        }
+
+        private void execute(@NonNull Rule rule, int depth) {
             switch (rule.getType()) {
                 case "js", "extension" -> {
                     val commands = script(rule, null).commands(definitions, origin, actor::effectType);
                     for (val command : commands) {
                         if (cancelled) break;
-                        if (command.target() == null) apply(command.rule(), depth + 1);
+                        if (command.skillId() != null) named(command.skillId(), depth + 1);
+                        else if (command.target() == null) apply(command.rule(), depth + 1);
                         else affect(command.rule(), List.of(command.target()));
                     }
                 }
@@ -695,12 +779,11 @@ public final class HurtSkills {
                     } else actor.await(definitions, rule, waiting(definitions, rule, attacker, before, after, max, origin, event, signal, selected));
                 }
                 case "charges", "sequence" -> {
-                    if (rule.getType().equals("charges") && !actor.consume(rule)) return;
                     for (val child : rule.getActions()) apply(child, depth + 1);
                 }
                 case "with-targets" -> withTargets(rule, depth);
                 case "first-match", "choose" -> branch(rule, depth);
-                case "cast" -> apply(definitions.getSkills().get(rule.text("skill")), depth + 1);
+                case "cast" -> named(rule.text("skill"), depth + 1);
                 case "warn", "animate", "set-name" -> {
                     val text = rule.getType().equals("animate") ? rule.text("clip") : message(rule);
                     record(rule, text);
@@ -756,7 +839,7 @@ public final class HurtSkills {
                     if (trace != null) record(rule, values.get(name));
                 }
                 case "disengage", "clear-threat", "clear-target", "clear-path" -> {
-                    if (rule.getType().equals("disengage") || rule.getType().equals("clear-threat")) threat.clear();
+                    if (rule.getType().equals("disengage") || rule.getType().equals("clear-threat")) clearThreat();
                     if (rule.getType().equals("disengage") || rule.getType().equals("clear-threat")) unreachableTicks = 0;
                     if (rule.getType().equals("clear-path")) actor.clearPath();
                     else if (!rule.getType().equals("clear-threat")) actor.target(null);
@@ -999,6 +1082,16 @@ public final class HurtSkills {
         }
 
         private @NonNull List<UUID> select(@NonNull Rule rule) {
+            val targets = candidates(rule);
+            val mob = actor.instance();
+            if (mob == null || targets.isEmpty() || rule.getType().equals("target-count")
+                    || !NeigeMobSkillTargetEvent.hasListeners()) return targets;
+            val hook = new NeigeMobSkillTargetEvent(mob, rule.getType(), rule.getSelector().getType(), List.copyOf(targets));
+            hook.call();
+            return hook.selected();
+        }
+
+        private @NonNull List<UUID> candidates(@NonNull Rule rule) {
             val selector = resolve(rule.getSelector(), null);
             if (selector.getType().equals("nearby")) return nearby(rule, selector);
             if (selector.getType().equals("threat-table")) {
@@ -1154,15 +1247,7 @@ public final class HurtSkills {
                         if (id.equals(actor.caster())) continue;
                         val value = rule.number("value");
                         if (!"remove".equals(rule.text("mode")) && !"reset".equals(rule.text("mode")) && !actor.hostile(id)) continue;
-                        switch (rule.text("mode")) {
-                            case "add" -> threat.change(id, value, true);
-                            case "set" -> threat.change(id, value, false);
-                            case "remove", "reset" -> threat.change(id, 0, false);
-                            case "multiply" -> threat.scale(id, value);
-                            case "divide" -> threat.divide(id, value);
-                            default -> throw new IllegalArgumentException("UNKNOWN_THREAT_MODE " + rule.text("mode"));
-                        }
-                        record(rule, threat(id));
+                        record(rule, changeThreat(id, rule.text("mode"), value));
                     }
                     default -> {
                         actor.affect(id, rule);

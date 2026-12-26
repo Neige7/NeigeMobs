@@ -52,7 +52,7 @@ public final class DefinitionCompiler {
             "trident-throw", "teleport", "effect-apply", "effect-remove", "mount", "dismount", "dismounted",
             "item-pickup", "item-drop", "prime", "explode", "creeper-charge", "tame", "breed", "sheared",
             "ready", "portal", "thrown-by-mechanic");
-    static final @NonNull List<String> SENDERS = List.of("hurt", "signal", "death", "before-attack", "before-damage", "dying",
+    static final @NonNull List<String> SENDERS = List.of("api", "hurt", "signal", "death", "before-attack", "before-damage", "dying",
             "attack", "combat", "enter-combat", "kill", "kill-player", "target-change", "targeted", "interact", "shoot",
             "skill-hit", "projectile-hit", "bow-hit", "trident-hit", "mount", "dismount", "dismounted", "tame", "breed", "sheared",
             "portal", "thrown-by-mechanic");
@@ -182,7 +182,10 @@ public final class DefinitionCompiler {
         compiled.forEach((key, rules) -> counts.addProperty(key, rules.size()));
         val definitions = new DefinitionSet(version, compiled.get("mobs"), compiled.get("skills"),
                 compiled.get("variables"), compiled.get("spawners"), tables);
-        if (!failed()) definitions.getSpawnIndex();
+        if (!failed()) {
+            definitions.getSpawnIndex();
+            definitions.getApiSkills();
+        }
         return () -> {
             lookups.forEach(Runnable::run);
             val report = report(version);
@@ -233,6 +236,13 @@ public final class DefinitionCompiler {
         } else if (owner == null) {
             eventCalls.computeIfAbsent(new Context(event, selectionDepth > 0), ignored -> new ArrayList<>()).add(call);
         } else calls.computeIfAbsent(owner, ignored -> new ArrayList<>()).add(call);
+    }
+
+    static @NonNull Set<String> apiSkills(@NonNull Map<String, Rule> skills) {
+        val checked = new HashMap<CallContext, Boolean>();
+        val ids = new HashSet<String>();
+        for (val id : skills.keySet()) if (!incompatibleSkill(id, "api", false, skills, checked)) ids.add(id);
+        return Set.copyOf(ids);
     }
 
     private void checkEventCalls(@NonNull Map<String, Rule> skills) {

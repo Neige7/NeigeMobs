@@ -8,6 +8,8 @@
 
 ## 奖励核对
 
+- 1.3.0 起依次区分 `server-plugin:event.NeigeMobDyingEvent`、`server-plugin:event.NeigeMobDeathEvent` 和 `server-plugin:event.NeigeMobDeathSettledEvent`。需要提交后发奖的附属只监听最后一项，按操作 UUID 去重。核对 `server-plugin:event.NeigeMobLootEvent` 改量、取消、无掉落、死亡与管理清除交错，不把提交成功当作物品已送达。
+
 - 1.2.1 起用 `server-plugin:entity.ActiveMobs#resolve` 核对死亡操作 ID，普通卸载在派发前撤销预留。检查 `server-plugin:entity.MobService#prepare` 的两条路径，区块恢复既可能重建实例也可能复用对象。写锁下并发清除，验证同一个体只结算一次，卸载期间按 UUID 清除后不能重新激活。
 
 - [装备和掉落](../../../../docs/loot.md)的物品 ID 先在 NeigeItems 中验证。`server-plugin:entity.MobItems#equip` 负责穿戴。`server-plugin:entity.MobService#dying` 可取消死亡，`server-plugin:entity.MobService#settle` 在预留确认后结算，账本提交成功才调度额外奖励。

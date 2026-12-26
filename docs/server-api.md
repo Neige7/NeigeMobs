@@ -4,6 +4,83 @@
 
 在附属的 `plugin.yml` 里声明 `depend: [NeigeMobs]`。编译时用 `compileOnly` 引用目标平台匹配的 Paper API、NeigeMobs 服务端 JAR 和用到的 Gson 类型。不要把这些依赖打进附属。支持 Folia 时，在适配并验证区域调度后声明 `folia-supported: true`。平台和 Java 版本见[兼容表](compatibility-1201.md)。
 
+## 1.3.0 的统一入口
+
+在附属启用后调用 `NeigeMobsPlugin.getInstance().getApi()`，返回 `pers.neige.mobs.api.NeigeMobsApi`。监听事件还需用 `compileOnly` 引入 NeigeItems，运行时依赖按 `depend: [NeigeMobs, NeigeItems]` 声明。原有 `getMobs()` 等入口仍可使用。
+
+| 需求 | API |
+| --- | --- |
+| 当前配置 | `revision()`、`mobIds()`、`skillIds()`、`castableSkillIds()`、`spawnerIds()`、`dropTableIds()`、`variableIds()`。返回只读快照，成功重载后重取。没有生效定义时抛出 `NO_ACTIVE_DEFINITIONS` |
+| 在本区域操作 | `find(entity)`、`isMob(entity)`、`spawn(type, at)`、`spawn(type, at, level)`。查询和生成可返回空。生成前还需确认区块已经加载 |
+| 从 UUID 调度 | `activeIds()` 和 `activeIds(type)` 复制活动索引中的 UUID，包含尚在登记的实例，不含待清除的目标。`runIfReady(plugin, uuid, action)` 返回调度是否受理。执行时已卸载、死亡或未就绪则跳过，不加载区块 |
+| 技能与信号 | `cast(entity, skillId, triggerUuid)` 和 `signal(entity, name, senderUuid)`。第三个参数可空。前者在当前区域调用，后者返回是否接受入队 |
+| 其他服务 | `mobs()`、`spawners()`、`variables()`、`hasClient(player)`、`reload()` 及下文三个 `kill` 方法 |
+
+主动施法使用 `api` 上下文。只有 `castableSkillIds()` 中的技能可以直接调用。校验覆盖嵌套引用，不能借此伪造同步伤害、濒死或外层已选目标。未知或不兼容的技能、同一实体正在执行技能、根条件未通过、取消或根节点充能不足会返回 `false`。返回 `true` 表示已执行本次调用，命中和延时完成须另行判断。监听器想再次操作同一只怪时，可用下例调度到后续实体刻。先检查调用者权限。
+
+```java
+var api = NeigeMobsPlugin.getInstance().getApi();
+api.runIfReady(this, uuid, mob -> {
+    if (mob.getSnapshot().getType().equals("ruins:sentry")) {
+        mob.signal("rally", null);
+    }
+});
+```
+
+## Bukkit 事件
+
+事件位于 `pers.neige.mobs.event`，各具体类有独立的 `HandlerList`。附属实现 `Listener`，在 `onEnable` 调用 `getServer().getPluginManager().registerEvents(this, this)`。实现 `MobEvent` 的事件提供 `getInstance()`、`getEntity()`、`getMobId()` 和 `getUuid()`。只在所属区域使用活实体，跨区域传递 UUID。移除与提交后的通知使用 `getSnapshot()`。不同区域可能同时回调，避免阻塞等待、同步写库及递归触发同一操作。
+
+以下监听器限制哨狼出生等级，并在其死亡提交后记录操作号。使用 `org.bukkit.event.EventHandler`，导入下列两个具体事件。
+
+```java
+@EventHandler(ignoreCancelled = true)
+public void onSpawn(NeigeMobSpawnEvent event) {
+    if (!event.getMobId().equals("ruins:sentry")) return;
+    if (event.getLevel() > 10) event.setLevel(10);
+}
+
+@EventHandler
+public void onSettled(NeigeMobDeathSettledEvent event) {
+    if (!event.getSnapshot().getType().equals("ruins:sentry")) return;
+    getLogger().info("Settled " + event.getOperationId());
+}
+```
+
+### 生成、战斗和结算
+
+| 事件 | 时机与可改内容 |
+| --- | --- |
+| `NeigeMobSpawnEvent` | 创建前。可取消或设正等级。位置为副本。来源为 `DIRECT`、`SUMMON`、`SPAWNER`、`NATURAL` 或 `ENCOUNTER`。有点位时可读 `getSpawnerId()`。取消会释放本次预留 |
+| `NeigeMobSpawnedEvent`、`NeigeMobLoadEvent` | 登记通过后的首次活动刻。分别对应新生和恢复，包含复用原 Java 对象的恢复。此前离开世界可能收不到通知 |
+| `NeigeMobRemoveEvent` | 实例离开世界。区分 `UNLOAD`、`DESPAWN`、`CLEAR` 和 `DEATH`。勿在此发奖 |
+| `NeigeMobInteractEvent`、`NeigeMobTargetChangeEvent` | 前者可取消主手交互。后者通知已接受的目标变化，目标 UUID 可空 |
+| `NeigeMobAttackEvent`、`NeigeMobDamageEvent`、`NeigeMobHealEvent` | 先出手方再受击方，治疗单独处理。各自在对应 YAML 拦截前执行。用 `setAmount` 改基础量或取消原事件。后续监听仍可改值 |
+| `NeigeMobHurtEvent`、`NeigeMobKillEvent` | 前者报告受击存活后的实际生命变化。后者从击杀者角度报告受害者 UUID 和是否玩家 |
+| `NeigeMobDyingEvent` | 已取得死亡预留，在 `dying` 前可用 `setReviveHealth` 和 `setCancelled(true)` 请求复活。默认 1 点，上限为最大生命 |
+| `NeigeMobDeathEvent` | 原版确认死亡，致命贡献已记入。可读 `getKillerId()`、`getContributions()` 和 `getOperationId()`。不可取消 |
+| `NeigeMobLootEvent` | NM 分配的每份奖励各一次。可取消该份或改数量。物品 1–64，经验 1–32767。经验的 `getItemId()` 为空，公共掉落的 `getRecipientId()` 为空。原版掉落不受影响 |
+| `NeigeMobDeathSettledEvent` | 账本提交成功后在死亡位置所属区域通知，携带快照、操作 UUID、贡献、来源点位和坐标。在 NM 额外掉落投放前执行，无额外掉落也能收到 |
+| `NeigeMobSpawnerCooldownEvent` | 点位死亡冷却提交后的全局通知。截止值为本次请求的毫秒时间戳，多次死亡可延长冷却 |
+
+**需要提交后发奖时只监听 `NeigeMobDeathSettledEvent`。** 按操作 UUID 去重，勿同时从原版死亡、确认死亡和移除事件发奖。取消成功和管理清除都跳过结算。提交后停服或目标区域不可调度可能丢失通知，重启不补发。该通知不保证物品已生成，也不保证第三方存储写入成功。见[异常关服边界](upgrading.md)。
+
+### 技能、状态和管理
+
+| 事件 | 时机与可改内容 |
+| --- | --- |
+| `NeigeMobSignalEvent`、`NeigeMobTriggerEvent` | 信号出队时可取消接收。触发器事件在找到匹配的 YAML 绑定时每次分派一次，可跳过本次绑定，不会撤销原版动作 |
+| `NeigeMobSkillCastEvent`、`NeigeMobSkillCastEndEvent` | Java、YAML、JS 调用命名技能时，根条件通过后可取消该次调用。调用正常返回时通知结束。不会回滚外层动作或其冷却。延时效果可继续执行 |
+| `NeigeMobSkillTargetEvent` | 动作选择实体后可用 `exclude(uuid)` 排除目标或取消整批。不能追加跨区目标。条件计数和坐标选择不经过此事件 |
+| `NeigeMobProjectileHitEvent`、`NeigeMobSkillHitEvent` | 技能弹通过免疫检查后可取消本次碰撞效果。后者通知已确认的直接技能或技能弹命中 |
+| `NeigeMobAuraEvent` | 每层光环的 `START` 和 `STOP`，包括被替换、到期、驱散和清理 |
+| `NeigeMobPhaseChangeEvent`、`NeigeMobLevelChangeEvent`、`NeigeMobThreatChangeEvent` | 阶段或等级保存后，以及发起怪物更新目标仇恨分数后通知。共享表只从发起者通知，容量淘汰和更换整张表不逐项广播 |
+| `NeigeMobVariableChangeEvent`、`NeigeMobsVariableChangeEvent` | 前者对应怪物，后者对应玩家、世界、刷怪点或服务端。在写入线程报告内存值变化，空值表示不存在。相同值、失败的条件更新、自然过期和施法局部量不通知 |
+| `NeigeMobsClearEvent` | 管理清除已提交并派发移除任务后全局通知一次。UUID 和定义 ID 同时为空表示全部。命中数只统计已加载目标 |
+| `NeigeMobsReloadEvent`、`NeigeMobsReloadedEvent` | 命令或 `reload()` 提交前在请求线程可取消，返回 `applied=false`。新定义成功发布后全局通知版本号。启动和离线预演不触发这组事件 |
+
+验证时先取消一次刷怪点生成，下一次应能正常取得名额。再取消一次死亡，确认恢复后仍占用名额且没有额外掉落。再次击杀只应得到一个提交操作号。最后清除另一只怪物，检查清除通知与死亡结算分离。
+
 ## 注册条件并在玩家位置生成哨狼
 
 下面的附属入口是 `example.GatePlugin`。启用时注册 `ruins:opening`，停用时撤销该附属注册的技能扩展。`spawnHere` 是示例方法，需由已做权限检查的玩家命令或交互调用。请先确认[哨狼](../server-plugin/src/main/resources/mobs/sentry.yml)及其引用已经加载。注册条件本身不会生成怪物。

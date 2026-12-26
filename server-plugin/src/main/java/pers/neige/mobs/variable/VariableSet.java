@@ -2,6 +2,7 @@ package pers.neige.mobs.variable;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Supplier;
 import lombok.Getter;
 import lombok.NonNull;
@@ -10,6 +11,7 @@ import org.jetbrains.annotations.Nullable;
 import pers.neige.mobs.definition.DefinitionSet;
 import pers.neige.mobs.definition.DefinitionSet.Rule;
 import pers.neige.mobs.entity.MobVariables.Value;
+import pers.neige.mobs.event.NeigeMobsVariableChangeEvent;
 
 /** 一个活动归属对应一个句柄。复合操作在本归属内串行，不把数据库操作放进临界区。 */
 public final class VariableSet implements Variables, AutoCloseable {
@@ -17,6 +19,8 @@ public final class VariableSet implements Variables, AutoCloseable {
 
     @Getter private final @NonNull String scope;
     private final @NonNull String owner;
+    private final @Nullable UUID ownerId;
+    private final @Nullable String spawnerId;
     private final @NonNull Supplier<DefinitionSet> definitions;
     private final @NonNull Map<String, Value> stored;
     private final @NonNull Map<String, Value> instance = new HashMap<>();
@@ -24,8 +28,15 @@ public final class VariableSet implements Variables, AutoCloseable {
 
     VariableSet(@NonNull String scope, @NonNull String owner, @NonNull Supplier<DefinitionSet> definitions,
                 @NonNull Map<String, Value> stored) {
+        this(scope, owner, definitions, stored, null, null);
+    }
+
+    VariableSet(@NonNull String scope, @NonNull String owner, @NonNull Supplier<DefinitionSet> definitions,
+                @NonNull Map<String, Value> stored, @Nullable UUID ownerId, @Nullable String spawnerId) {
         this.scope = scope;
         this.owner = owner;
+        this.ownerId = ownerId;
+        this.spawnerId = spawnerId;
         this.definitions = definitions;
         this.stored = stored;
     }
@@ -61,8 +72,12 @@ public final class VariableSet implements Variables, AutoCloseable {
         return null;
     }
 
-    private void write(@NonNull String key, @NonNull Rule rule, @NonNull Object value, long now) {
-        map(rule).put(key, Value.of(rule, value, now));
+    // 保留一次写入的两个不可变值，退出临界区再调用附属。施法局部量不对外分派。
+    private void changed(@NonNull String name, @Nullable Value old, @Nullable Value next) {
+        if (scope.equals("cast") || !NeigeMobsVariableChangeEvent.hasListeners()) return;
+        val value = next == null ? null : next.getValue();
+        if (old != null && old.matches(value)) return;
+        new NeigeMobsVariableChangeEvent(scope, ownerId, spawnerId, name, old == null ? null : old.getValue(), value).call();
     }
 
     public synchronized @Nullable Value get(@NonNull String name) {
@@ -90,55 +105,65 @@ public final class VariableSet implements Variables, AutoCloseable {
         return entry == null ? rule.getParams().get("default") : entry.getValue();
     }
 
-    public synchronized void set(@NonNull String name, double number) {
-        val rule = rule(name);
-        requireType(rule, "number");
-        write(key(name, rule), rule, number, System.currentTimeMillis());
+    public void set(@NonNull String name, double number) {
+        put(name, number, true, false, null);
     }
 
     @Override
-    public synchronized void setValue(@NonNull String name, @NonNull Object value) {
-        val rule = rule(name);
-        write(key(name, rule), rule, value, System.currentTimeMillis());
+    public void setValue(@NonNull String name, @NonNull Object value) {
+        put(name, value, false, false, null);
     }
 
-    public synchronized double add(@NonNull String name, double delta) {
-        val rule = rule(name);
-        requireType(rule, "number");
-        val key = key(name, rule);
-        long now = System.currentTimeMillis();
-        val last = read(key, rule, now);
-        double value = (last == null ? rule.number("default") : last.getNumber()) + delta;
-        write(key, rule, value, now);
-        return value;
+    public double add(@NonNull String name, double delta) {
+        Value last, next;
+        synchronized (this) {
+            val rule = rule(name);
+            requireType(rule, "number");
+            val key = key(name, rule);
+            long now = System.currentTimeMillis();
+            last = read(key, rule, now);
+            next = Value.of(rule, (last == null ? rule.number("default") : last.getNumber()) + delta, now);
+            map(rule).put(key, next);
+        }
+        changed(name, last, next);
+        return next.getNumber();
     }
 
-    public synchronized boolean compareAndSet(@NonNull String name, @Nullable Double expected, double number) {
-        val rule = rule(name);
-        requireType(rule, "number");
-        val key = key(name, rule);
-        long now = System.currentTimeMillis();
-        val last = read(key, rule, now);
-        if (last == null ? expected != null : expected == null || expected != last.getNumber()) return false;
-        write(key, rule, number, now);
-        return true;
+    public boolean compareAndSet(@NonNull String name, @Nullable Double expected, double number) {
+        return put(name, number, true, true, expected);
     }
 
     @Override
-    public synchronized boolean compareAndSetValue(@NonNull String name, @Nullable Object expected, @NonNull Object value) {
-        val rule = rule(name);
-        val key = key(name, rule);
-        long now = System.currentTimeMillis();
-        val last = read(key, rule, now);
-        if (last == null ? expected != null : !last.matches(expected)) return false;
-        write(key, rule, value, now);
+    public boolean compareAndSetValue(@NonNull String name, @Nullable Object expected, @NonNull Object value) {
+        return put(name, value, false, true, expected);
+    }
+
+    private boolean put(@NonNull String name, @NonNull Object value, boolean numeric, boolean compare, @Nullable Object expected) {
+        Value last, next;
+        synchronized (this) {
+            val rule = rule(name);
+            if (numeric) requireType(rule, "number");
+            val key = key(name, rule);
+            long now = System.currentTimeMillis();
+            last = read(key, rule, now);
+            if (compare && (last == null ? expected != null : !last.matches(expected))) return false;
+            next = Value.of(rule, value, now);
+            map(rule).put(key, next);
+        }
+        changed(name, last, next);
         return true;
     }
 
-    public synchronized boolean remove(@NonNull String name) {
-        val rule = rule(name);
-        val key = key(name, rule);
-        return read(key, rule, System.currentTimeMillis()) != null && map(rule).remove(key) != null;
+    public boolean remove(@NonNull String name) {
+        Value last;
+        synchronized (this) {
+            val rule = rule(name);
+            val key = key(name, rule);
+            last = read(key, rule, System.currentTimeMillis());
+            if (last == null || map(rule).remove(key) == null) return false;
+        }
+        changed(name, last, null);
+        return true;
     }
 
     synchronized void transition(@NonNull State next) {

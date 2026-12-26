@@ -9,9 +9,22 @@
 
         @Override
         public void tick() {
+            if (instance.frozen()) return;
             instance.beforeTick();
             super.tick();
         }
+
+        @Override
+        public void die(@NonNull DamageSource source) {
+            if (dead) return;
+            val silent = silentDeath;
+            instance.beginDeath(() -> {
+                setHealth(0F);
+                silentDeath = silent;
+                try { super.die(source); } finally { silentDeath = true; }
+            });
+        }
+@KILL@
 
         @Override
         public void addAdditionalSaveData(@NonNull net.minecraft.world.level.storage.ValueOutput output, boolean includeAll) {

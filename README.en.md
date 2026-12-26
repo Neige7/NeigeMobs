@@ -1,4 +1,4 @@
-# NeigeMobs 1.1.0
+# NeigeMobs 1.2.0
 
 [简体中文](README.md) · **English**
 
@@ -22,7 +22,9 @@ Download the `ServerPlugin` for your Minecraft version from [GitHub Releases](ht
 | 26.3 | Paper or Folia | NeoForge 26.3.0.117 | 25 |
 | 1.20.1 | Paper build 117 | Forge 47.3.0, 47.4.1 | 17 |
 
-1.1.0 adds [removal by UUID, definition or backend](docs/i18n/en/docusaurus-plugin-content-docs/current/getting-started.md#remove-mobs), including unloaded mobs. [No manual migration is required](docs/i18n/en/migrations/1.1.0.md). If Forge 47.3.0 fails to start with a `ResourceLocation.parse` error, update the client mod to 1.0.1 or later.
+1.2.0 uses an asynchronous life ledger to prevent stale chunks from reviving dead mobs. It supports [removal by UUID, definition or backend](docs/i18n/en/docusaurus-plugin-content-docs/current/getting-started.md#remove-mobs). [No manual migration is required](docs/i18n/en/migrations/1.2.0.md). Back up worlds and plugin data together. Death events can span ticks. After a crash, unresolved claims close without rewards.
+
+If Forge 47.3.0 fails to start with a `ResourceLocation.parse` error, update the client mod to 1.0.1 or later.
 
 Install NeigeMobs, the separately downloaded [full NeigeItems plugin](https://github.com/Neige7/NeigeItems-Kotlin/releases) and `MySQLSaferModified-1.2.7.jar` in each backend’s `plugins/` directory. The latter is available under **Assets** on the same release and in [this repository](libs/MySQLSaferModified-1.2.7.jar). Install each dependency once. Configure the database in MySQLSaferModified. NeigeMobs requires both dependencies to be ready before it can start.
 

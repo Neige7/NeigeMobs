@@ -14,6 +14,7 @@ import java.util.NavigableMap;
 import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.concurrent.ThreadLocalRandom;
@@ -70,8 +71,12 @@ public final class SpawnService implements Listener, AutoCloseable {
     }
 
     public SpawnService(@NonNull NeigeMobsPlugin plugin) throws SQLException {
+        this(plugin, false);
+    }
+
+    SpawnService(@NonNull NeigeMobsPlugin plugin, boolean existing) {
         this.plugin = plugin;
-        ledger = new SpawnLedger(plugin.getDataFolder().toPath());
+        ledger = new SpawnLedger(plugin.getDataFolder().toPath(), existing, plugin.getLogger());
         activeMobs = new ActiveMobs(ledger);
         encounters = new Encounters(plugin, this, ledger);
         Bukkit.getPluginManager().registerEvents(this, plugin);
@@ -123,6 +128,7 @@ public final class SpawnService implements Listener, AutoCloseable {
     }
 
     private synchronized void advance() {
+        if (!ledger.writer.ready()) return;
         val definitions = plugin.getDefinitions().getActive();
         if (definitions == null) return;
         tick++;
@@ -286,6 +292,10 @@ public final class SpawnService implements Listener, AutoCloseable {
     }
 
     public @NonNull Result request(@NonNull String id) {
+        return request(id, null);
+    }
+
+    @NonNull Result request(@NonNull String id, @Nullable Encounters.Ticket ticket) {
         val definitions = plugin.getDefinitions().getActive();
         val rule = definitions == null ? null : definitions.getSpawners().get(id);
         if (rule == null) return new Result("UNKNOWN_SPAWNER", null);
@@ -294,7 +304,7 @@ public final class SpawnService implements Listener, AutoCloseable {
         val world = Bukkit.getWorld(rule.text("world"));
         if (world == null) return failed(id, "UNLOADED");
         val anchor = origin(world, rule);
-        return attempt(definitions, id, rule, pick(anchor, rule), playerCount(rule, anchor), List.of(id));
+        return attempt(definitions, id, rule, pick(anchor, rule), playerCount(rule, anchor), List.of(id), ticket);
     }
 
     static @Nullable List<String> extend(@NonNull List<String> chain, @NonNull String id) {
@@ -334,6 +344,12 @@ public final class SpawnService implements Listener, AutoCloseable {
 
     private @NonNull Result attempt(@NonNull DefinitionSet definitions, @NonNull String id, @NonNull Rule rule,
                                     @NonNull Location at, int players, @NonNull List<String> chain) {
+        return attempt(definitions, id, rule, at, players, chain, null);
+    }
+
+    private @NonNull Result attempt(@NonNull DefinitionSet definitions, @NonNull String id, @NonNull Rule rule,
+                                    @NonNull Location at, int players, @NonNull List<String> chain, @Nullable Encounters.Ticket ticket) {
+        if (!ledger.writer.ready()) return failed(id, "LEDGER_UNAVAILABLE");
         if (plugin.getDefinitions().getActive() != definitions) return new Result("RELOADED", null);
         if (!active(definitions, id, rule)) return failed(id, "DISABLED");
         if (spawning.get() != null) return failed(id, "SPAWNER_CHAIN");
@@ -355,7 +371,7 @@ public final class SpawnService implements Listener, AutoCloseable {
                     level == null ? definition.number("level") : level)) return failed(id, "CONDITION");
             if (plugin.getDefinitions().getActive() != definitions) return failed(id, "RELOADED");
             if (!active(definitions, id, rule)) return failed(id, "DISABLED");
-            val mob = plugin.getMobs().spawn(type, at, level);
+            val mob = plugin.getMobs().spawn(type, at, level, reservation, ticket);
             if (mob == null || !mob.getMob().isValid() || mob.getMob().isDead()) return failed(id, "CANCELLED");
             val entity = mob.getMob();
             try {
@@ -369,11 +385,7 @@ public final class SpawnService implements Listener, AutoCloseable {
                 }
                 mob.spawnPoint(slot.point());
                 if (chain.size() > 1) mob.spawnerChain(chain);
-                if (!reservation.confirm(mob.getSnapshot())) {
-                    entity.remove();
-                    return failed(id, "CANCELLED");
-                }
-            } catch (SQLException | RuntimeException failure) {
+            } catch (RuntimeException failure) {
                 entity.remove();
                 throw failure;
             }
@@ -383,7 +395,7 @@ public final class SpawnService implements Listener, AutoCloseable {
                 mob.encounter().enqueue(definitions, "ready", null, null, 1);
             }
             return new Result("SPAWNED", entity.getUniqueId());
-        } catch (SQLException | RuntimeException error) {
+        } catch (RuntimeException error) {
             plugin.getLogger().log(Level.SEVERE, "刷怪失败 " + id, error);
             return failed(id, "SPAWN_FAILED");
         } finally {
@@ -394,6 +406,11 @@ public final class SpawnService implements Listener, AutoCloseable {
     public @NonNull JsonObject inspect(@NonNull String id) {
         val result = new JsonObject();
         result.addProperty("id", id);
+        if (!ledger.writer.ready()) {
+            result.addProperty("status", "failed");
+            result.addProperty("code", "LEDGER_UNAVAILABLE");
+            return result;
+        }
         val definitions = plugin.getDefinitions().getActive();
         val rule = definitions == null ? null : definitions.getSpawners().get(id);
         if (rule == null) {
@@ -480,22 +497,13 @@ public final class SpawnService implements Listener, AutoCloseable {
         }, null, 20, 20);
     }
 
-    void removed(@NonNull UUID id, boolean destroyed, boolean killed) {
+    @NonNull CompletableFuture<Boolean> removed(@NonNull UUID id, @Nullable UUID op, boolean killed) {
         val slot = ledger.slot(id);
-        if (slot == null) return;
-        if (!destroyed) {
-            ledger.loaded(id, false);
-            return;
-        }
         val definitions = plugin.getDefinitions().getActive();
-        val rule = definitions == null ? null : definitions.getSpawners().get(slot.point().id());
+        val rule = definitions == null || slot == null ? null : definitions.getSpawners().get(slot.point().id());
         long until = killed && rule != null && rule.getParams().containsKey("cooldown")
                 ? System.currentTimeMillis() + (long) rule.number("cooldown") : 0;
-        try {
-            if (ledger.release(id, until)) encounters.removed(id, killed);
-        } catch (SQLException error) {
-            plugin.getLogger().log(Level.SEVERE, "刷怪占位释放失败 " + id, error);
-        }
+        return encounters.removed(id, op, killed, until);
     }
 
     public void close() throws SQLException {

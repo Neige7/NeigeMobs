@@ -71,6 +71,11 @@ abstract class MobEvents implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void death(@NonNull EntityDeathEvent event) {
+        if (event.getEntity() instanceof Mob mob && mob.getPersistentDataContainer().has(MobInstance.KEY)) return;
+        killed(event);
+    }
+
+    void killed(@NonNull EntityDeathEvent event) {
         val source = killer(event);
         if (event.isCancelled() || source == null || source == event.getEntity()) return;
         notify(source, "kill", event.getEntity());

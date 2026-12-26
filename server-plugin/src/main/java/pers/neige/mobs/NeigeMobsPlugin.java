@@ -82,6 +82,7 @@ public final class NeigeMobsPlugin extends JavaPlugin implements Listener {
         evaluatorManager = new BaseActionManager(this) {};
         evaluatorManager.loadJSLib(items, "JavaScriptLib/lib.js");
         val folder = getDataFolder().toPath();
+        val existing = Files.exists(folder.resolve("variables.sqlite")) || Files.exists(folder.resolve("version.txt"));
         val notice = UpgradeCheck.prepare(folder, getPluginMeta().getVersion(), getLogger());
         val fresh = UpgradeCheck.isFresh(folder);
         if (Files.notExists(folder.resolve("mobs")) && Files.notExists(folder.resolve("skills"))) {
@@ -115,7 +116,7 @@ public final class NeigeMobsPlugin extends JavaPlugin implements Listener {
             throw new IllegalStateException("变量存储初始化失败", e);
         }
         links.start();
-        mobs.start();
+        mobs.start(existing);
         if (report.get("status").getAsString().equals("passed")) {
             upgradeNotice = notice;
             getServer().getPluginManager().registerEvents(this, this);
@@ -129,7 +130,9 @@ public final class NeigeMobsPlugin extends JavaPlugin implements Listener {
         val notice = upgradeNotice;
         if (notice == null) return;
         upgradeNotice = null;
-        getServer().getGlobalRegionScheduler().runDelayed(this, task -> notice.run(), 2L);
+        mobs.ledgerStarted().thenRunAsync(() -> {
+            if (isEnabled()) getServer().getGlobalRegionScheduler().runDelayed(this, task -> notice.run(), 2L);
+        });
     }
 
     @Override
@@ -267,6 +270,7 @@ public final class NeigeMobsPlugin extends JavaPlugin implements Listener {
         status.addProperty("minecraft", getServer().getMinecraftVersion());
         status.addProperty("neige-items", getServer().getPluginManager().isPluginEnabled("NeigeItems"));
         status.addProperty("database-ready", MySQLSaferModified.INSTANCE.isDatabaseReady());
+        status.add("ledger", mobs.ledgerStatus());
         status.addProperty("neige-engine", engineEnabled());
         status.addProperty("protocol", HelloPacket.VERSION);
         val active = getDefinitions().getActive();

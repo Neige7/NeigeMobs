@@ -13,7 +13,7 @@ import lombok.val;
 /** 附着于实体存档的怪物字段。世界负责保存位置、属性和乘骑树。 */
 @Value
 public class MobSnapshot {
-    public static final int VERSION = 3;
+    public static final int VERSION = 4;
     public static final @NonNull UUID INITIAL_GENERATION = new UUID(0, 0);
     private static final int HEADER_V1 = Integer.BYTES * 3 + Long.BYTES * 2;
     private static final int HEADER_V2 = HEADER_V1 + Double.BYTES;
@@ -66,7 +66,7 @@ public class MobSnapshot {
         int header = switch (version) {
             case 1 -> HEADER_V1;
             case 2 -> HEADER_V2;
-            case VERSION -> HEADER;
+            case 3, VERSION -> HEADER;
             default -> throw new IllegalArgumentException("UNSUPPORTED_VERSION " + version);
         };
         if (data.length <= header || data.length > header + 128) throw new IllegalArgumentException("INVALID_SIZE");

@@ -66,7 +66,9 @@ Only a selected `item`, `experience` or `table` checks `chance`, which ranges fr
 | `highest-contributor` | The top contributor in the current world, with ties going to the first recorded player |
 | `contributors` | One copy for each contributor still listed in the current world, all sharing one roll |
 
-Personal rewards use vanilla ownership on dropped items. If nobody qualifies, the personal entry is skipped. Threat changes leave contributions intact, as explained in [Bosses and guards](bosses.md). Cancelled deaths grant no rewards. After recording a death for the first time, the server schedules rewards in the region where the mob died. A shutdown, chunk unload or item creation failure can prevent delivery. There is no offline compensation.
+Personal rewards use vanilla ownership on dropped items. If nobody qualifies, the personal entry is skipped. Threat changes leave contributions intact, as explained in [Bosses and guards](bosses.md).
+
+Vanilla death processing starts after a durable claim. Cancelled deaths and administrative removal grant no rewards. A confirmed death rolls once. Extra rewards are scheduled in the death region only after the life, slot, cooldown and encounter transaction commits. A crash, chunk unload or item creation failure can prevent delivery. Nothing is replayed. Vanilla loot, third-party scripts and inventories lie outside this transaction. Rolling them back separately can affect item counts.
 
 ## If validation fails
 

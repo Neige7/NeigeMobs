@@ -22,3 +22,11 @@ mob-removal:
   summary: "新增 kill 和 killall，权限 neigemobs.kill。无需手动迁移。请将世界与 deaths.sqlite 一起备份和还原。"
   # 仅提示版本信息，无需导出迁移指导。
   critical: false
+# 死亡前预留与存活登记。
+life-ledger:
+  # 当前服务端版本。
+  version: "1.2.0"
+  # 自动迁移和回退边界。
+  summary: "怪物存活登记自动迁移，无需手动迁移。死亡事件可能跨刻，异常中断的未决死亡按无奖励移除处理。世界和 deaths.sqlite 须成套备份与回退。"
+  # 不要求手工修改配置。
+  critical: false

@@ -95,9 +95,17 @@ Check caller permissions in the add-on. Each independent call returns a `Complet
 | One NM definition ID | `nm.getMobs().killType("ruins:sentry")` |
 | All NM mobs on this backend | `nm.getMobs().killAll()` |
 
-Success means the marker is committed and loaded targets have been submitted to their entity schedulers. The result counts newly marked loaded targets. Actual removal runs in batches. Storage or scheduling failures complete the future exceptionally. A malformed type throws `IllegalArgumentException` immediately. No chunk loads are required. Never block a region thread waiting for the future.
+Success means the ledger transaction has committed and loaded targets have been submitted to their entity schedulers. The result counts newly marked loaded targets. Actual removal runs in batches. Storage or scheduling failures complete the future exceptionally. A malformed type throws `IllegalArgumentException` immediately. No chunk loads are required. Never block a region thread waiting for the future.
 
 To keep a new wave, schedule its `spawn` calls on the destination region from a successful completion callback. See the [commands](getting-started.md) for scope and spawner behavior. Back up and restore worlds together with `deaths.sqlite`.
+
+### Timing in 1.2.0
+
+`MobService.isLedgerReady()` reports availability. Use `ledgerStarted()` to arrange work after startup. Callbacks have no region guarantee. Never wait on futures on a tick thread.
+
+`spawn` still returns an inserted instance synchronously. A spawner `request` returns its UUID. The mob is protected until registration commits. On the entity scheduler, check validity and `MobInstance.isReady()` before dealing damage. If the ledger is unavailable, spawning may return `null` and pending mobs pause. Death claims and cancellation can span ticks. Returning from `damage()` alone tells you nothing about rewards or released capacity.
+
+Removal waits for earlier claims and blocks later ones on its targets. The removal future completes after commit and scheduling. New mobs spawned after a type clear receive the new generation.
 
 ## Extend AI, navigation and attributes
 

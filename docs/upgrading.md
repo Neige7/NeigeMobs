@@ -2,6 +2,14 @@
 
 本页从[首版 1.0.0](https://github.com/Neige7/NeigeMobs/blob/main/server-plugin/src/main/resources/migrations/1.0.0.md) 起说明升级流程。首次安装请看[快速开始](getting-started.md)。升级插件和迁移 Minecraft 世界是两件独立的事。更换游戏版本时请另建环境，参照[双版本说明](compatibility-1201.md)移植配置。
 
+## 1.2.0 的存活登记
+
+无需手动迁移。第一次启动会在原库中建立 `mob_lives`。V1 至 V3 旧快照首次加载时先核对清除标记和历史死亡记录，在同一事务写入存活行和接管标记。再次读取旧区块时，已经接管但缺少存活行的怪物不会复活。V4 始终要求 UUID、定义和世代匹配，且没有未决死亡。卸载保留登记。
+
+新怪死亡后删除存活行，旧 `deaths` 表停止增长。兼容期按 UUID 清除未登记的旧怪时需额外保留例外，最多 65,536 条，满后这类请求会失败。管理员主动执行 `killall` 才会永久关闭旧快照接管，并允许后台分批回收历史记录。**不要为升级或压缩数据库执行清除命令。**
+
+请检查 `/neigemobs status` 中的 `ledger.ready`。账本不可用时暂停生成、激活和结算。若仅世界回档，最新账本仍会排除已确认死亡。若一并回退账本，后续历史也会丢失。登记后世界从未保存过该怪可能留下孤立记录，不能根据未加载时长判断。仅在确认完整存档和 UUID 后使用单体清除。SQLite 释放的页面可供复用，文件大小未必减小。
+
 ## 1. 停服前先确认影响范围
 
 - 阅读目标 [Release 说明](https://github.com/Neige7/NeigeMobs/releases)和对应版本 JAR 中的 `migrations/`。记录现有插件与前置版本、`/neigemobs status` 中的 `active-revision`、需要复查的怪物和点位 ID。
@@ -15,7 +23,7 @@
 | 内容 | 保留原因 |
 | --- | --- |
 | 后端、代理、客户端的原 JAR 与配置 | 回退时恢复同一组插件、协议与资源。 |
-| 各后端的完整世界与 `plugins/NeigeMobs/` | 世界保存怪物、清除标记、阶段和持久变量。`deaths.sqlite` 记录已确认死亡、按 UUID 清除的记录、全服和分类型的当前标记及刷怪占位，`variables.sqlite` 保存本地变量。一起保留目录内的 SQLite 附属文件和 `version.txt`。 |
+| 各后端的完整世界与 `plugins/NeigeMobs/` | 世界保存怪物、清除标记、阶段和持久变量。`deaths.sqlite` 保存存活登记、死亡预留、旧版排除记录、清除标记、刷怪占位、冷却和遭遇进度，`variables.sqlite` 保存本地变量。一起保留目录内的 SQLite 附属文件和 `version.txt`。 |
 | MySQL 玩家数据与各后端的稳定标识 | 保持玩家 UUID、本服分区和共享值对应。不要只还原一个后端的共享进度。 |
 | NeigeItems 定义和可选的 NeigeEngine 资源 | 让同一物品和模型 ID 指向匹配的内容。 |
 

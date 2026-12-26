@@ -2,6 +2,7 @@ package pers.neige.mobs.entity;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -9,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Predicate;
 import java.util.logging.Level;
 import lombok.NonNull;
 import lombok.val;
@@ -18,6 +21,8 @@ import org.jetbrains.annotations.Nullable;
 import pers.neige.mobs.NeigeMobsPlugin;
 import pers.neige.mobs.definition.DefinitionSet;
 import pers.neige.mobs.definition.DefinitionSet.Rule;
+import pers.neige.mobs.common.MobSnapshot;
+import pers.neige.mobs.entity.SpawnLedger.Change;
 
 /** 外部副本系统提供队伍或房间 UUID，场景只持有编号和各波进度。 */
 public final class Encounters {
@@ -25,7 +30,7 @@ public final class Encounters {
     private final @NonNull NeigeMobsPlugin plugin;
     private final @NonNull SpawnService spawns;
     private final @NonNull SpawnLedger ledger;
-    private final @NonNull Map<UUID, String> owners = new HashMap<>();
+    private final @NonNull Map<UUID, String> owners;
     private final @NonNull Set<String> pending = new HashSet<>();
     private boolean closed;
 
@@ -48,27 +53,37 @@ public final class Encounters {
     }
 
     private record Next(@NonNull String role, @NonNull String point) {}
+    record Ticket(@NonNull String key, @NonNull String role) {}
 
-    Encounters(@NonNull NeigeMobsPlugin plugin, @NonNull SpawnService spawns, @NonNull SpawnLedger ledger) throws SQLException {
+    Encounters(@NonNull NeigeMobsPlugin plugin, @NonNull SpawnService spawns, @NonNull SpawnLedger ledger) {
         this.plugin = plugin;
         this.spawns = spawns;
         this.ledger = ledger;
-        ledger.tracking().forEach((key, value) -> {
-            val state = JSON.fromJson(value, Progress.class);
+        owners = ledger.owners;
+    }
+
+    static void recover(@NonNull SpawnLedger ledger, @NonNull Connection db) throws SQLException {
+        for (val row : ledger.encounters.entrySet()) {
+            val key = row.getKey();
+            val state = JSON.fromJson(row.getValue(), Progress.class);
             // 占位释放已提交、遭遇进度尚未保存时中断，重启后不能继续等待旧成员。
             boolean changed = state.normal.removeIf(id -> ledger.slot(id) == null);
             if (state.elite != null && ledger.slot(state.elite) == null) {
                 state.elite = null;
                 changed = true;
             }
-            if (changed) save(key, state);
-            state.normal.forEach(member -> owners.put(member, key));
-            if (state.elite != null) owners.put(state.elite, key);
-        });
+            if (changed) {
+                val change = change(key, state);
+                change.write(db);
+                row.setValue(change.json());
+            }
+            state.normal.forEach(member -> ledger.owners.put(member, key));
+            if (state.elite != null) ledger.owners.put(state.elite, key);
+        }
     }
 
     private @NonNull String key(@NonNull String id, @NonNull UUID owner) {
-        if (closed) throw new IllegalStateException("CLOSED");
+        if (closed || !ledger.writer.ready()) throw new IllegalStateException("NOT_LOADED");
         val definitions = plugin.getDefinitions().getActive();
         val rule = definitions == null ? null : definitions.getSpawners().get(id);
         if (rule == null || !rule.getType().equals("encounter")) throw new IllegalArgumentException("UNKNOWN_ENCOUNTER " + id);
@@ -78,62 +93,73 @@ public final class Encounters {
     }
 
     private @NonNull Progress read(@NonNull String key) {
-        try {
-            val json = ledger.encounter(key);
-            if (json != null) return JSON.fromJson(json, Progress.class);
-            val state = new Progress();
-            state.id = key.split("/", 3)[2];
-            return state;
-        } catch (SQLException failure) {
-            throw new IllegalStateException("ENCOUNTER_LOAD", failure);
-        }
+        val json = ledger.encounters.get(key);
+        if (json != null) return JSON.fromJson(json, Progress.class);
+        val state = new Progress();
+        state.id = key.split("/", 3)[2];
+        return state;
+    }
+
+    private static @NonNull Change change(@NonNull String key, @NonNull Progress state) {
+        return new Change(key, JSON.toJson(state), !state.normal.isEmpty() || state.elite != null);
     }
 
     private void save(@NonNull String key, @NonNull Progress state) {
-        try {
-            ledger.saveEncounter(key, JSON.toJson(state), !state.normal.isEmpty() || state.elite != null);
-        } catch (SQLException failure) {
-            throw new IllegalStateException("ENCOUNTER_SAVE", failure);
-        }
+        val change = change(key, state);
+        ledger.writer.submit(change.bytes(), 0, false, db -> {
+            change.write(db);
+            return true;
+        });
+        ledger.encounters.put(key, change.json());
     }
 
-    public synchronized @NonNull String enter(@NonNull String id, @NonNull UUID owner) {
-        val key = key(id, owner);
-        val state = read(key);
-        if (state.entered) return "DUPLICATE";
-        state.entered = true;
-        return submit(key, state);
+    public @NonNull String enter(@NonNull String id, @NonNull UUID owner) {
+        return revise(id, owner, state -> {
+            if (state.entered) return false;
+            state.entered = true;
+            return true;
+        });
     }
 
-    public synchronized @NonNull String escort(@NonNull String id, @NonNull UUID owner, int segment) {
+    public @NonNull String escort(@NonNull String id, @NonNull UUID owner, int segment) {
         if (segment < 0) throw new IllegalArgumentException("SEGMENT");
-        val key = key(id, owner);
-        val state = read(key);
-        if (segment <= state.segment || state.finished) return "DUPLICATE";
-        state.segment = segment;
-        state.ambush = true;
-        return submit(key, state);
+        return revise(id, owner, state -> {
+            if (segment <= state.segment || state.finished) return false;
+            state.segment = segment;
+            state.ambush = true;
+            return true;
+        });
     }
 
-    public synchronized @NonNull String alert(@NonNull String id, @NonNull UUID owner, long sequence, double delta) {
+    public @NonNull String alert(@NonNull String id, @NonNull UUID owner, long sequence, double delta) {
         if (!Double.isFinite(delta) || sequence < 0) throw new IllegalArgumentException("ALERT");
-        val key = key(id, owner);
-        val state = read(key);
-        if (sequence <= state.signal || state.finished) return "DUPLICATE";
-        val rule = plugin.getDefinitions().getActive().getSpawners().get(id);
-        state.signal = sequence;
-        state.alert = Math.min(100, Math.max(0, state.alert + delta));
-        if (state.alert <= rule.number("alert-low")) state.armed = true;
-        if (state.armed && state.alert >= rule.number("alert-high")) {
-            state.armed = false;
-            state.reinforcement = true;
-        }
-        return submit(key, state);
+        return revise(id, owner, state -> {
+            if (sequence <= state.signal || state.finished) return false;
+            val rule = plugin.getDefinitions().getActive().getSpawners().get(id);
+            state.signal = sequence;
+            state.alert = Math.min(100, Math.max(0, state.alert + delta));
+            if (state.alert <= rule.number("alert-low")) state.armed = true;
+            if (state.armed && state.alert >= rule.number("alert-high")) {
+                state.armed = false;
+                state.reinforcement = true;
+            }
+            return true;
+        });
     }
 
-    public synchronized @NonNull String resume(@NonNull String id, @NonNull UUID owner) {
-        val key = key(id, owner);
-        return submit(key, read(key));
+    public @NonNull String resume(@NonNull String id, @NonNull UUID owner) {
+        return revise(id, owner, state -> true);
+    }
+
+    private @NonNull String revise(@NonNull String id, @NonNull UUID owner, @NonNull Predicate<Progress> edit) {
+        Plan plan;
+        synchronized (this) {
+            val key = key(id, owner);
+            val state = read(key);
+            if (!edit.test(state)) return "DUPLICATE";
+            plan = submit(key, state);
+        }
+        return plan.schedule();
     }
 
     public synchronized @NonNull JsonObject inspect(@NonNull String id, @NonNull UUID owner) {
@@ -145,30 +171,65 @@ public final class Encounters {
         return result;
     }
 
-    synchronized void removed(@NonNull UUID entity, boolean killed) {
-        val key = owners.remove(entity);
-        if (key == null || closed) return;
+    synchronized @NonNull CompletableFuture<Boolean> birth(@NonNull MobSnapshot mob, @Nullable SpawnLedger.Reservation reservation,
+                                                          @Nullable Ticket ticket) {
+        if (ticket == null) return ledger.birth(mob, reservation, null);
+        val state = read(ticket.key);
+        val id = mob.getUuid();
+        state.last = "SPAWNED";
+        switch (ticket.role) {
+            case "ambush" -> state.ambush = false;
+            case "reinforcement" -> state.reinforcement = false;
+            case "normal" -> state.normal.add(id);
+            case "elite" -> state.elite = id;
+        }
+        val commit = ledger.birth(mob, reservation, change(ticket.key, state));
+        if (state.normal.contains(id) || id.equals(state.elite)) owners.put(id, ticket.key);
+        return commit;
+    }
+
+    synchronized @NonNull CompletableFuture<Boolean> removed(@NonNull UUID entity, @Nullable UUID op,
+                                                             boolean killed, long until) {
+        val key = owners.get(entity);
+        if (key == null || closed) return ledger.finish(entity, op, until, null);
         val state = read(key);
         if (entity.equals(state.elite)) {
             state.elite = null;
             state.eliteKilled = killed;
         } else if (state.normal.remove(entity) && killed) state.kills++;
-        submit(key, state);
+        val definitions = plugin.getDefinitions().getActive();
+        val rule = definitions == null ? null : definitions.getSpawners().get(state.id);
+        val next = rule != null && rule.getType().equals("encounter") ? next(rule, state) : null;
+        val change = change(key, state);
+        val commit = ledger.finish(entity, op, until, change);
+        owners.remove(entity);
+        if (next != null) commit.thenRunAsync(() -> {
+            Plan plan;
+            synchronized (this) {
+                if (closed || !ledger.writer.ready() || pending.contains(key) || definitions != plugin.getDefinitions().getActive()
+                        || ledger.encounters.get(key) != change.json()) return;
+                plan = submit(key, state);
+            }
+            plan.schedule();
+        });
+        return commit;
     }
 
     // 管理清除不累计击杀，也不主动补怪。同一场遭遇只读写一次。
-    synchronized void cleared(@NonNull List<UUID> released, boolean all) {
-        if (closed || owners.isEmpty()) return;
-        val ids = all ? owners.keySet().stream().filter(id -> ledger.slot(id) == null).toList() : released;
+    synchronized @NonNull CompletableFuture<Boolean> clear(@Nullable UUID target, @Nullable String type) {
+        if (closed || !ledger.writer.ready()) throw new IllegalStateException("NOT_LOADED");
+        val ids = ledger.members(target, type);
         val changes = new HashMap<String, Progress>();
         for (val id : ids) {
-            val key = owners.remove(id);
+            val key = owners.get(id);
             if (key == null) continue;
             val state = changes.computeIfAbsent(key, this::read);
             if (id.equals(state.elite)) state.elite = null;
             else state.normal.remove(id);
         }
-        changes.forEach(this::save);
+        val result = ledger.invalidate(target, type, changes.entrySet().stream().map(row -> change(row.getKey(), row.getValue())).toList());
+        ids.forEach(owners::remove);
+        return result;
     }
 
     private @Nullable Next next(@NonNull Rule rule, @NonNull Progress state) {
@@ -203,21 +264,28 @@ public final class Encounters {
         return null;
     }
 
-    private @NonNull String submit(@NonNull String key, @NonNull Progress state) {
+    private record Plan(@NonNull String result, @Nullable Runnable action) {
+        @NonNull String schedule() {
+            if (action != null) action.run();
+            return result;
+        }
+    }
+
+    private @NonNull Plan submit(@NonNull String key, @NonNull Progress state) {
         if (pending.contains(key)) {
             save(key, state);
-            return "PENDING";
+            return new Plan("PENDING", null);
         }
         val definitions = plugin.getDefinitions().getActive();
         val rule = definitions == null ? null : definitions.getSpawners().get(state.id);
         if (rule == null || !rule.getType().equals("encounter")) {
             save(key, state);
-            return "UNAVAILABLE";
+            return new Plan("UNAVAILABLE", null);
         }
         val next = next(rule, state);
         if (next == null) {
             save(key, state);
-            return state.last;
+            return new Plan(state.last, null);
         }
         val point = definitions.getSpawners().get(next.point);
         val world = Bukkit.getWorld(rule.text("world"));
@@ -225,25 +293,28 @@ public final class Encounters {
                 || !world.isChunkLoaded((int) Math.floor(point.number("x")) >> 4, (int) Math.floor(point.number("z")) >> 4)) {
             state.last = "UNLOADED";
             save(key, state);
-            return state.last;
+            return new Plan(state.last, null);
         }
         val at = new Location(world, point.number("x"), point.number("y"), point.number("z"));
         state.last = "PENDING";
         save(key, state);
         pending.add(key);
-        try {
-            Bukkit.getRegionScheduler().run(plugin, at, task -> dispatch(key, definitions, next));
-        } catch (RuntimeException error) {
-            pending.remove(key);
-            throw error;
-        }
-        return state.last;
+        // 出生登记排在进度写入之后，登记提交前实体受保护。调度本身不需要等待磁盘。
+        return new Plan(state.last, () -> {
+            try {
+                Bukkit.getRegionScheduler().run(plugin, at, task -> dispatch(key, definitions, next));
+            } catch (RuntimeException failure) {
+                synchronized (this) { pending.remove(key); }
+                throw failure;
+            }
+        });
     }
 
     private void dispatch(@NonNull String key, @NonNull DefinitionSet definitions, @NonNull Next request) {
         try {
             val result = definitions != plugin.getDefinitions().getActive()
-                    ? new SpawnService.Result("RELOADED", null) : spawns.request(request.point);
+                    ? new SpawnService.Result("RELOADED", null) : spawns.request(request.point, new Ticket(key, request.role));
+            Plan plan;
             synchronized (this) {
                 pending.remove(key);
                 if (closed) return;
@@ -254,20 +325,9 @@ public final class Encounters {
                     save(key, state);
                     return;
                 }
-                switch (request.role) {
-                    case "ambush" -> state.ambush = false;
-                    case "reinforcement" -> state.reinforcement = false;
-                    case "normal" -> {
-                        state.normal.add(id);
-                        owners.put(id, key);
-                    }
-                    case "elite" -> {
-                        state.elite = id;
-                        owners.put(id, key);
-                    }
-                }
-                submit(key, state);
+                plan = submit(key, state);
             }
+            plan.schedule();
         } catch (RuntimeException error) {
             synchronized (this) { pending.remove(key); }
             plugin.getLogger().log(Level.SEVERE, "遭遇调度失败 " + key, error);
@@ -277,6 +337,5 @@ public final class Encounters {
     synchronized void close() {
         closed = true;
         pending.clear();
-        owners.clear();
     }
 }

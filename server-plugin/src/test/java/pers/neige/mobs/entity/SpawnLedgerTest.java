@@ -2,7 +2,7 @@ package pers.neige.mobs.entity;
 
 import java.nio.file.Path;
 import java.sql.DriverManager;
-import java.sql.SQLException;
+import java.util.List;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.UUID;
@@ -20,6 +20,183 @@ import pers.neige.mobs.definition.DefinitionCompiler;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SpawnLedgerTest {
+    private static @NonNull SpawnLedger open(@NonNull Path folder) throws Exception {
+        val ledger = new SpawnLedger(folder, false, java.util.logging.Logger.getAnonymousLogger());
+        ledger.writer.started.get(10, TimeUnit.SECONDS);
+        return ledger;
+    }
+
+    @Test
+    void adoptsOnlyOnceAndRejectsMissingOrMismatchedLives(@TempDir @NonNull Path folder) throws Exception {
+        val old = new MobSnapshot(UUID.randomUUID(), "test:old", 1);
+        val killed = new MobSnapshot(UUID.randomUUID(), "test:old", 1);
+        val unknown = new MobSnapshot(UUID.randomUUID(), "test:old", 1);
+        val path = "jdbc:sqlite:" + folder.resolve("deaths.sqlite");
+        try (val db = DriverManager.getConnection(path)) {
+            LedgerWriter.update(db, "CREATE TABLE deaths(hi INTEGER,lo INTEGER,PRIMARY KEY(hi,lo)) WITHOUT ROWID");
+            LedgerWriter.update(db, "INSERT INTO deaths VALUES(?,?)", killed.getUuid().getMostSignificantBits(),
+                    killed.getUuid().getLeastSignificantBits());
+        }
+        try (val ledger = open(folder)) {
+            assertFalse(ledger.restore(old, false).join());
+            assertFalse(ledger.restore(killed, true).join());
+            assertTrue(ledger.restore(old, true).join());
+            assertTrue(ledger.restore(old, true).join());
+            assertFalse(ledger.restore(new MobSnapshot(old.getUuid(), "test:wrong", 1), true).join());
+            assertTrue(ledger.invalidate(unknown.getUuid(), null, List.of()).join());
+            val op = UUID.randomUUID();
+            assertTrue(ledger.claim(old, op).join());
+            assertFalse(ledger.restore(old, true).join());
+            assertTrue(ledger.cancel(old.getUuid(), op).join());
+            assertTrue(ledger.restore(old, false).join());
+            val next = UUID.randomUUID();
+            assertTrue(ledger.claim(old, next).join());
+            assertTrue(ledger.finish(old.getUuid(), next, 0, null).join());
+        }
+        try (val ledger = open(folder)) {
+            assertFalse(ledger.restore(old, true).join());
+            assertFalse(ledger.restore(unknown, true).join());
+            assertFalse(ledger.restore(killed, true).join());
+            ledger.invalidate(null, null, List.of()).join();
+            assertFalse(ledger.restore(new MobSnapshot(UUID.randomUUID(), "test:old", 1, 1, ledger.generation("test:old")), true).join());
+        }
+    }
+
+    @Test
+    void interruptedSettlementRollsBackCooldownAndReleasesOnlyTheClaim(@TempDir @NonNull Path folder) throws Exception {
+        val key = new SpawnLedger.Key(UUID.randomUUID(), "test:point");
+        val member = new MobSnapshot(UUID.randomUUID(), "test:a", 1);
+        val other = new MobSnapshot(UUID.randomUUID(), "test:b", 1);
+        val room = key.world() + "/" + UUID.randomUUID() + "/test:room";
+        val state = new SpawnLedger.Change(room, "{\"id\":\"test:room\",\"normal\":[\"" + member.getUuid() + "\"]}", true);
+        try (val ledger = open(folder)) {
+            ledger.birth(other, null, null);
+            ledger.birth(member, ledger.reserve(new SpawnLedger.Slot(key, key, 1), 1, 0), state).join();
+            val op = UUID.randomUUID();
+            assertTrue(ledger.claim(member, op).join());
+            try (val db = DriverManager.getConnection("jdbc:sqlite:" + folder.resolve("deaths.sqlite"))) {
+                LedgerWriter.update(db, "CREATE TRIGGER abort_progress BEFORE INSERT ON encounters WHEN NEW.state='fail' "
+                        + "BEGIN SELECT RAISE(ABORT,'fail'); END");
+                val commit = ledger.finish(member.getUuid(), op, Long.MAX_VALUE, new SpawnLedger.Change(room, "fail", false));
+                assertThrows(java.util.concurrent.CompletionException.class, commit::join);
+            }
+        }
+        try (val ledger = open(folder)) {
+            assertFalse(ledger.restore(member, false).join());
+            assertTrue(ledger.restore(other, false).join());
+            assertEquals(0, ledger.usage(key).total());
+            assertFalse(ledger.cooling(key, 0));
+            assertTrue(ledger.owners.isEmpty());
+            assertTrue(ledger.encounters.get(room).contains("\"kills\":0"));
+        }
+    }
+
+    @Test
+    void busyWriterDoesNotBlockCapacityOrLoseAcceptedClaims(@TempDir @NonNull Path folder) throws Exception {
+        val point = new SpawnLedger.Key(UUID.randomUUID(), "test:camp");
+        val slot = new SpawnLedger.Slot(point, point, 1);
+        val mob = new MobSnapshot(UUID.randomUUID(), "test:a", 1);
+        val op = UUID.randomUUID();
+        try (val ledger = open(folder);
+             val db = DriverManager.getConnection("jdbc:sqlite:" + folder.resolve("deaths.sqlite"));
+             val sql = db.createStatement()) {
+            ledger.birth(mob, ledger.reserve(slot, 2, 0), null).join();
+            sql.execute("BEGIN IMMEDIATE");
+            val claim = ledger.claim(mob, op);
+            try {
+                for (int i = 0; i < 11; i++) ledger.writer.submit(1 << 20, 0, false, ignored -> true);
+                assertThrows(IllegalStateException.class, () -> ledger.writer.submit(2 << 20, 0, false, ignored -> true));
+                assertFalse(claim.isDone());
+                try (val reserved = ledger.reserve(slot, 2, 0)) {
+                    assertNotNull(reserved);
+                    assertEquals(new SpawnLedger.Usage(1, 1, 0), ledger.usage(point));
+                }
+                assertFalse(claim.isDone());
+            } finally {
+                sql.execute("ROLLBACK");
+            }
+            assertTrue(claim.get(5, TimeUnit.SECONDS));
+            assertTrue(ledger.finish(mob.getUuid(), op, 0, null).join());
+            assertTrue(ledger.writer.ready());
+            assertEquals(0, ledger.usage(point).total());
+        }
+    }
+
+    @Test
+    void sweepsOnlyTheOldGenerationInBatches(@TempDir @NonNull Path folder) throws Exception {
+        try (val ledger = open(folder)) {
+            for (int i = 0; i < 1025; i++) ledger.birth(new MobSnapshot(UUID.randomUUID(), "test:old", 1), null, null);
+            val keep = new MobSnapshot(UUID.randomUUID(), "test:keep", 1);
+            ledger.birth(keep, null, null);
+            ledger.invalidate(null, "test:old", List.of());
+            val fresh = new MobSnapshot(UUID.randomUUID(), "test:old", 1, 1, ledger.generation("test:old"));
+            assertTrue(ledger.birth(fresh, null, null).join());
+            try (val db = DriverManager.getConnection("jdbc:sqlite:" + folder.resolve("deaths.sqlite"));
+                 val sql = db.createStatement()) {
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                int count;
+                do {
+                    try (val rows = sql.executeQuery("SELECT COUNT(*) FROM mob_lives")) {
+                        assertTrue(rows.next());
+                        count = rows.getInt(1);
+                    }
+                    if (count == 2) break;
+                    Thread.sleep(10);
+                } while (System.nanoTime() < deadline);
+                assertEquals(2, count);
+            }
+            assertTrue(ledger.restore(fresh, false).join());
+            assertTrue(ledger.restore(keep, false).join());
+        }
+    }
+
+    @Test
+    void churnKeepsOnlySurvivors(@TempDir @NonNull Path folder) throws Exception {
+        val survivor = new MobSnapshot(UUID.randomUUID(), "test:survivor", 1);
+        try (val ledger = open(folder)) {
+            ledger.birth(survivor, null, null);
+            for (int round = 0; round < 8; round++) {
+                val mobs = new ArrayList<MobSnapshot>();
+                for (int i = 0; i < 256; i++) {
+                    val mob = new MobSnapshot(UUID.randomUUID(), "test:mob", 1);
+                    mobs.add(mob);
+                    ledger.birth(mob, null, null);
+                }
+                val pending = new ArrayList<java.util.concurrent.CompletableFuture<Boolean>>();
+                val ops = new ArrayList<UUID>();
+                for (val mob : mobs) {
+                    val op = UUID.randomUUID();
+                    ops.add(op);
+                    pending.add(ledger.claim(mob, op));
+                }
+                pending.forEach(future -> assertTrue(future.join()));
+                for (int i = 0; i < mobs.size(); i++) ledger.finish(mobs.get(i).getUuid(), ops.get(i), 0, null);
+                assertTrue(ledger.restore(survivor, false).join());
+            }
+        }
+        try (val db = DriverManager.getConnection("jdbc:sqlite:" + folder.resolve("deaths.sqlite"));
+             val sql = db.createStatement();
+             val rows = sql.executeQuery("SELECT (SELECT COUNT(*) FROM mob_lives), (SELECT COUNT(*) FROM deaths), "
+                     + "(SELECT COUNT(*) FROM legacy_seals)")) {
+            assertEquals(1, rows.getInt(1));
+            assertEquals(0, rows.getInt(2));
+            assertEquals(0, rows.getInt(3));
+        }
+    }
+
+    @Test
+    void missingAndCorruptDatabasesStayUnavailable(@TempDir @NonNull Path folder) throws Exception {
+        val path = folder.resolve("deaths.sqlite");
+        for (boolean missing : List.of(true, false)) {
+            if (!missing) java.nio.file.Files.writeString(path, "invalid database content");
+            try (val ledger = new SpawnLedger(folder, true, java.util.logging.Logger.getAnonymousLogger())) {
+                assertThrows(java.util.concurrent.CompletionException.class, ledger.writer.started::join);
+                assertFalse(ledger.writer.ready());
+                assertEquals(missing, java.nio.file.Files.notExists(path));
+            }
+        }
+    }
+
     @Test
     void onlyCountPlayersForScalingOrConditionsThatCanReadThem() {
         val compiled = DefinitionCompiler.compile(Map.of("mobs/z.yml", "test:z: {type: zombie}",
@@ -118,9 +295,9 @@ class SpawnLedgerTest {
         val elite = UUID.randomUUID();
         val regular = UUID.randomUUID();
         val point = new SpawnLedger.Key(world, "test:elite");
-        try (val deaths = new DeathLedger(folder); val ledger = new SpawnLedger(folder)) {
-            ledger.reserve(new SpawnLedger.Slot(point, camp, 6), 10, 0).confirm(new MobSnapshot(regular, "test:a", 1));
-            ledger.reserve(new SpawnLedger.Slot(point, camp, 3), 10, 0).confirm(new MobSnapshot(elite, "test:b", 1));
+        try (val ledger = open(folder)) {
+            ledger.birth(new MobSnapshot(regular, "test:a", 1), ledger.reserve(new SpawnLedger.Slot(point, camp, 6), 10, 0), null);
+            ledger.birth(new MobSnapshot(elite, "test:b", 1), ledger.reserve(new SpawnLedger.Slot(point, camp, 3), 10, 0), null);
             ledger.loaded(elite, false);
             ledger.loaded(elite, false);
             val gate = new CountDownLatch(1);
@@ -144,19 +321,19 @@ class SpawnLedgerTest {
                 assertEquals(new SpawnLedger.Usage(1, 9, 0), ledger.usage(camp));
                 winner.close();
                 winner.close();
-                assertThrows(IllegalStateException.class, () -> winner.confirm(new MobSnapshot(UUID.randomUUID(), "test:a", 1)));
+                assertThrows(IllegalStateException.class, () -> ledger.birth(new MobSnapshot(UUID.randomUUID(), "test:a", 1), winner, null));
                 assertEquals(9, ledger.usage(camp).total());
-                assertTrue(deaths.record(regular));
+                assertTrue(ledger.finish(regular, null, 0, null).join());
             } finally {
                 pool.shutdownNow();
             }
         }
-        try (val ledger = new SpawnLedger(folder)) {
+        try (val ledger = open(folder)) {
             assertEquals(new SpawnLedger.Usage(0, 0, 3), ledger.usage(camp));
-            assertTrue(ledger.release(elite, System.currentTimeMillis() + 60000));
-            assertFalse(ledger.release(elite, 0));
+            assertTrue(ledger.finish(elite, null, System.currentTimeMillis() + 60000, null).join());
+            assertFalse(ledger.finish(elite, null, 0, null).join());
         }
-        try (val ledger = new SpawnLedger(folder)) {
+        try (val ledger = open(folder)) {
             assertEquals(0, ledger.usage(camp).total());
             assertTrue(ledger.cooling(point, System.currentTimeMillis()));
             assertFalse(ledger.cooling(point, Long.MAX_VALUE));
@@ -171,50 +348,49 @@ class SpawnLedgerTest {
         val other = new MobSnapshot(UUID.randomUUID(), "test:a", 1);
         val b = new MobSnapshot(UUID.randomUUID(), "test:b", 1);
         MobSnapshot replacement;
-        try (val deaths = new DeathLedger(folder); val ledger = new SpawnLedger(folder)) {
-            assertTrue(ledger.reserve(slot, 4, 0).confirm(a));
-            assertTrue(ledger.reserve(slot, 4, 0).confirm(other));
-            assertTrue(ledger.reserve(slot, 4, 0).confirm(b));
+        try (val ledger = open(folder)) {
+            assertTrue(ledger.birth(a, ledger.reserve(slot, 4, 0), null).join());
+            assertTrue(ledger.birth(other, ledger.reserve(slot, 4, 0), null).join());
+            assertTrue(ledger.birth(b, ledger.reserve(slot, 4, 0), null).join());
             ledger.loaded(a.getUuid(), false);
             ledger.loaded(other.getUuid(), false);
-            assertEquals(java.util.List.of(a.getUuid()), ledger.invalidate(a.getUuid(), null));
-            assertTrue(ledger.invalidate(a.getUuid(), null).isEmpty());
-            assertTrue(deaths.contains(a.getUuid()));
-            assertFalse(deaths.contains(other.getUuid()));
+            assertTrue(ledger.invalidate(a.getUuid(), null, List.of()).join());
+            assertTrue(ledger.invalidate(a.getUuid(), null, List.of()).join());
+            assertFalse(ledger.restore(a, false).join());
+            assertTrue(ledger.restore(other, false).join());
             assertEquals(new SpawnLedger.Usage(0, 1, 1), ledger.usage(point));
             try (val pending = ledger.reserve(slot, 4, 0)) {
-                assertFalse(pending.confirm(a));
-                assertEquals(java.util.List.of(other.getUuid()), ledger.invalidate(null, "test:a"));
-                assertFalse(pending.confirm(other));
+                assertTrue(ledger.invalidate(null, "test:a", List.of()).join());
+                assertFalse(ledger.birth(other, pending, null).join());
             }
             assertFalse(ledger.current(a));
             assertTrue(ledger.current(b));
             replacement = new MobSnapshot(UUID.randomUUID(), "test:a", 1, 1, ledger.generation("test:a"));
-            assertTrue(ledger.reserve(slot, 4, 0).confirm(replacement));
+            assertTrue(ledger.birth(replacement, ledger.reserve(slot, 4, 0), null).join());
         }
         UUID generation;
-        try (val deaths = new DeathLedger(folder); val ledger = new SpawnLedger(folder)) {
-            assertTrue(deaths.contains(a.getUuid()));
+        try (val ledger = open(folder)) {
+            assertFalse(ledger.restore(a, false).join());
             assertFalse(ledger.current(other));
             assertTrue(ledger.current(replacement));
             assertEquals(new SpawnLedger.Usage(0, 0, 2), ledger.usage(point));
             try (val pending = ledger.reserve(slot, 4, 0)) {
-                assertTrue(ledger.invalidate(null, null).isEmpty());
+                assertTrue(ledger.invalidate(null, null, List.of()).join());
                 assertNull(ledger.slot(b.getUuid()));
                 assertNull(ledger.slot(replacement.getUuid()));
                 assertEquals(new SpawnLedger.Usage(1, 0, 0), ledger.usage(point));
-                assertFalse(pending.confirm(b));
+                assertFalse(ledger.birth(b, pending, null).join());
             }
             assertFalse(ledger.current(replacement));
             generation = ledger.generation("test:a");
             assertNotEquals(MobSnapshot.INITIAL_GENERATION, generation);
             assertEquals(generation, ledger.generation("test:b"));
         }
-        try (val ledger = new SpawnLedger(folder)) {
+        try (val ledger = open(folder)) {
             assertEquals(0, ledger.usage(point).total());
             assertFalse(ledger.current(b));
             assertEquals(generation, ledger.generation("test:a"));
-            ledger.invalidate(null, null);
+            ledger.invalidate(null, null, List.of()).join();
             assertNotEquals(generation, ledger.generation("test:a"));
         }
     }
@@ -222,17 +398,17 @@ class SpawnLedgerTest {
     @Test
     void failedClearKeepsThePreviousGenerationAndCapacity(@TempDir @NonNull Path folder) throws Exception {
         val point = new SpawnLedger.Key(UUID.randomUUID(), "test:pool");
-        try (val deaths = new DeathLedger(folder); val ledger = new SpawnLedger(folder);
+        try (val ledger = open(folder);
              val db = DriverManager.getConnection("jdbc:sqlite:" + folder.resolve("deaths.sqlite"));
              val sql = db.createStatement()) {
-            ledger.invalidate(null, "test:a");
+            ledger.invalidate(null, "test:a", List.of()).join();
             val mob = new MobSnapshot(UUID.randomUUID(), "test:a", 1, 1, ledger.generation("test:a"));
-            assertTrue(ledger.reserve(new SpawnLedger.Slot(point, point, 1), 1, 0).confirm(mob));
+            assertTrue(ledger.birth(mob, ledger.reserve(new SpawnLedger.Slot(point, point, 1), 1, 0), null).join());
             sql.execute("CREATE TRIGGER reject_clear BEFORE INSERT ON generations BEGIN SELECT RAISE(ABORT,'fail'); END");
-            assertThrows(SQLException.class, () -> ledger.invalidate(null, null));
-            assertTrue(ledger.current(mob));
-            assertEquals(1, ledger.usage(point).live());
-            try (val recovered = new SpawnLedger(folder)) {
+            assertThrows(java.util.concurrent.CompletionException.class, () -> ledger.invalidate(null, null, List.of()).join());
+            assertFalse(ledger.writer.ready());
+            assertNull(ledger.reserve(new SpawnLedger.Slot(point, point, 1), 2, 0));
+            try (val recovered = open(folder)) {
                 assertTrue(recovered.current(mob));
                 assertEquals(1, recovered.usage(point).waiting());
             }

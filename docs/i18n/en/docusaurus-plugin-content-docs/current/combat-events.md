@@ -1,5 +1,9 @@
 # Events and combat resolution
 
+In 1.2.0 a lethal result pauses the mob until a durable claim commits. Vanilla death then continues on the owning region. Repeated hits are ignored while waiting. Vanilla totems still run during damage processing. Cancellation by `dying` or another plugin restores the live row before combat resumes. Even setting health to zero directly can span ticks.
+
+A crash before the claim commits allows recovery from the last save. No death event has been dispatched yet. A crash after the claim but before settlement or cancellation commits closes the life on restart. Its slot and encounter membership are released without rewards, kill credit or a new cooldown. This can also remove a mob whose death had just been cancelled. See [Upgrading](upgrading.md).
+
 Use `before-damage` to cap a lethal hit, `hurt` to react to actual health loss and `dying` to grant a revival. These timings work together. See [skill bindings](skill-system.md) for the `skills` list.
 
 ## Stop a boss at half health

@@ -28,7 +28,11 @@ def generate = tasks.register('generateMobTypes') {
         @Override public boolean X_() { return false; }''' : '''
         @Override public boolean isSunSensitive() { return false; }
         @Override public boolean isSunBurnTick() { return false; }''') : ''
-            classes << source.replace('@CLASS@', child).replace('@PARENT@', parent)
+            // 末影龙的命令击杀不经过 LivingEntity.die。旧版还会直接移除，不派发死亡事件。
+            def kill = key == 'ender-dragon' ? (legacy ? '''
+        @Override public void ah() { instance.beginDeath(() -> super.ah()); }''' : '''
+        @Override public void kill(@NonNull ServerLevel level) { instance.beginDeath(() -> super.kill(level)); }''') : ''
+            classes << source.replace('@CLASS@', child).replace('@PARENT@', parent).replace('@KILL@', kill)
                     .replace('@FIELD@', field).replace('@SUN@', sun)
         }
         def world = legacy ? 'WorldServer' : 'ServerLevel'

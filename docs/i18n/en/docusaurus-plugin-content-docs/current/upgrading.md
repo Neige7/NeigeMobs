@@ -2,6 +2,14 @@
 
 This process applies from [release 1.0.0](https://github.com/Neige7/NeigeMobs/blob/main/docs/i18n/en/migrations/1.0.0.md) onward. For a fresh installation see [Getting started](getting-started.md). Treat a plugin update and a Minecraft world migration as separate operations. When changing game versions, use a separate environment and port definitions as described in [Compatibility](compatibility-1201.md).
 
+## Life registration in 1.2.0
+
+No manual migration is required. Startup creates `mob_lives` in the existing ledger. On first load, V1–V3 snapshots are checked against removal generations and historical deaths. Registration and the adoption marker commit together. A replayed snapshot of an adopted mob cannot recreate a deleted life. V4 requires a live row matching the UUID, definition and generation, with no pending claim. Unloading preserves the row.
+
+New deaths delete live rows. The old `deaths` table stops growing. During migration, removing unregistered legacy UUIDs requires up to 65,536 extra exclusions. Further such requests fail at the limit. An intentional `killall` permanently ends legacy adoption and allows background reclamation of historical rows. **Never clear mobs just to upgrade or compact the database.**
+
+Check `ledger.ready` in `/neigemobs status`. Spawns, activation and settlement pause if the ledger is unavailable. Restoring an older world with the latest ledger rejects confirmed deaths. Rolling back the ledger loses later history. A mob registered before the world ever saved it can leave an orphan row. Age alone cannot identify orphans. Verify all world data and the exact UUID before individual removal. SQLite may reuse free pages without shrinking the file.
+
 ## 1. Review the scope before shutdown
 
 - Read the target [release notes](https://github.com/Neige7/NeigeMobs/releases) and the `migrations/` directory in its server JAR. Record current plugin and dependency versions, the `active-revision` from `/neigemobs status`, and the mob and spawner IDs to verify.
@@ -15,7 +23,7 @@ Have players disconnect. If you use a proxy, stop accepting connections. Shut do
 | Include | Why it matters |
 | --- | --- |
 | Original backend, proxy and client JARs and configuration | Restore the same plugin, protocol and resource set during rollback. |
-| Every backend’s complete worlds and `plugins/NeigeMobs/` directory | Worlds hold mobs, their generation, phases and persistent mob variables. The `deaths.sqlite` file tracks confirmed deaths, individual UUID removals, global and per-type generations, and spawner occupancy. The `variables.sqlite` file holds local variables. Include any SQLite sidecar files and `version.txt`. |
+| Every backend’s complete worlds and `plugins/NeigeMobs/` directory | Worlds hold mobs, their generation, phases and persistent mob variables. The `deaths.sqlite` file tracks lives, claims, legacy exclusions, generations, occupancy, cooldowns and encounter progress. The `variables.sqlite` file holds local variables. Include any SQLite sidecar files and `version.txt`. |
 | Player data in MySQL and the stable identities of the backends | Preserve the mapping between player UUIDs, backend partitions and shared values. Coordinate shared progress restoration across backends. |
 | NeigeItems definitions and optional NeigeEngine resources | Keep the same item and model IDs linked to the correct content. |
 

@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 import java.util.logging.Level;
 import org.bukkit.Bukkit;
@@ -21,6 +22,7 @@ import org.bukkit.entity.AnimalTamer;
 import org.bukkit.entity.Tameable;
 import org.bukkit.entity.Zombie;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntityRegainHealthEvent;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.util.Vector;
@@ -86,6 +88,74 @@ public final class MobInstance {
     private boolean intercepting;
     @Getter(lombok.AccessLevel.PACKAGE) private @Nullable UUID incoming;
     private double previousHealth;
+    private @Nullable CompletableFuture<Boolean> registration;
+    private volatile boolean clearing;
+    private boolean waiting;
+    private boolean ended;
+    private boolean resuming;
+    private @Nullable EntityDeathEvent death;
+
+    void register(@NonNull CompletableFuture<Boolean> commit) {
+        registration = commit;
+    }
+
+    /** 仅在所属区域读取。出生登记尚未提交或正在处理死亡时不可战斗。 */
+    public boolean isReady() {
+        return !ended && !frozen();
+    }
+
+    boolean frozen() {
+        val plugin = NeigeMobsPlugin.getInstance();
+        return clearing || waiting || registration == null || !registration.isDone() || registration.isCompletedExceptionally()
+                || !registration.getNow(false) || plugin == null || !plugin.getMobs().isLedgerReady();
+    }
+
+    void clearing() {
+        clearing = true;
+    }
+
+    boolean capture(@NonNull EntityDeathEvent event) {
+        if (!resuming || death != null) return false;
+        death = event;
+        return true;
+    }
+
+    void beginDeath(@NonNull Runnable vanilla) {
+        if (ended) return;
+        if (entity.getHealth() <= 0) entity.setHealth(Math.min(1, entity.getMaxHealth()));
+        if (!isReady()) return;
+        waiting = true;
+        val attacker = incoming;
+        val before = previousHealth;
+        val service = NeigeMobsPlugin.getInstance().getMobs();
+        service.claim(this, op -> {
+            incoming = attacker;
+            previousHealth = before;
+            resuming = true;
+            try {
+                vanilla.run();
+            } finally {
+                resuming = false;
+                val event = death;
+                death = null;
+                try {
+                    if (event != null && event.isCancelled() && entity.isValid()) {
+                        service.cancel(this, op, () -> {
+                            waiting = false;
+                            afterDamage(attacker, before);
+                        });
+                    } else {
+                        ended = true;
+                        waiting = false;
+                        service.settle(this, op, event);
+                    }
+                } finally {
+                    incoming = null;
+                    previousHealth = 0;
+                }
+            }
+        });
+    }
 
     @NonNull MobEncounter encounter() {
         if (encounter == null) encounter = new MobEncounter(this, skills);
@@ -690,8 +760,9 @@ public final class MobInstance {
         return skills.contributions();
     }
 
-    // 原版在伤害方法返回前分派死亡事件。保留当前这一击，嵌套伤害返回时还原外层。
+    // 致命一击由 beginDeath 保存；嵌套伤害返回时仍还原外层。
     boolean damage(@Nullable UUID attacker, @NonNull BooleanSupplier hit) {
+        if (!isReady()) return false;
         if (encounter != null && encounter.protectedByChild()) return false;
         val outer = incoming;
         double prior = previousHealth;
@@ -707,7 +778,7 @@ public final class MobInstance {
         }
         if (accepted) {
             if (attacker != null) lastAttacker = attacker;
-            afterDamage(attacker, before);
+            if (!waiting) afterDamage(attacker, before);
         }
         return accepted;
     }

@@ -9,9 +9,22 @@
 
         @Override
         public void l() {
+            if (instance.frozen()) return;
             instance.beforeTick();
             super.l();
         }
+
+        @Override
+        public void a(@NonNull DamageSource source) {
+            if (bb) return;
+            val silent = silentDeath;
+            instance.beginDeath(() -> {
+                t(0F);
+                silentDeath = silent;
+                try { super.a(source); } finally { silentDeath = true; }
+            });
+        }
+@KILL@
 
         @Override
         public void b(@NonNull net.minecraft.nbt.NBTTagCompound output) {

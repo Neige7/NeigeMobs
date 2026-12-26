@@ -50,4 +50,6 @@ Players and the console can remove mobs across all worlds on the current backend
 | One definition | `/neigemobs kill ruins:sentry` leaves other definitions of the same vanilla species alone |
 | All NM mobs on this backend | `/neigemobs killall` |
 
-The reply's `matched-active` counts newly marked loaded targets. Even when it is zero, the backend records a valid UUID or definition ID, including IDs removed from configuration. Loaded targets leave in batches. Unloaded targets are removed on their next load without forcing any chunks to load. Removal skips death skills, rewards and death cooldowns. Spawners stay active, so disable them first if you want to prevent replacements. See the [server API](server-api.md) for add-ons.
+The reply's `matched-active` counts newly marked loaded targets. Even when it is zero, removal covers unloaded targets, including definitions removed from configuration. Removing a UUID deletes its live entry. Clearing a type or the whole backend changes the corresponding generation. See [upgrading](upgrading.md) for older saves.
+
+Loaded targets leave in batches. Unloaded targets are removed on their next load without forcing any chunks to load. Removal skips death skills, rewards and death cooldowns. Spawners stay active, so disable them first if you want to prevent replacements. See the [server API](server-api.md) for add-ons.

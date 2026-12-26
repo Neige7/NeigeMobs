@@ -60,6 +60,7 @@ guide:post: # Outpost ID.
 - The `activate-spawner` action requests a batch and skips the automatic proximity requirement. The point must be active and pass capacity, cooldown and placement checks. A failure stops the batch and leaves earlier successes in place. To toggle a point temporarily, use `set-spawner-active` with `params.spawner` and a boolean `params.value`. A successful reload or restart restores the configured setting.
 - Points in the same world and `group` share one `capacity` and must declare the same value. Each mob uses `cost` units, default 1. The group defaults to the point ID. Occupied capacity equals `reserved + live + waiting`. Unloading keeps the slot and restoration reuses it. Only a confirmed death starts the original point's cooldown. Back up `deaths.sqlite` with the world.
 - [Administrative removal](getting-started.md) releases matching slots without awarding encounter kills. Pre-1.1.0 slots did not record the chosen type. A type clear releases those legacy slots when the corresponding mobs first load. UUID and backend-wide clears release them immediately.
+- In 1.2.0, registration, occupancy and encounter membership commit together. Confirmed death deletes the life, frees the slot and updates the original cooldown and encounter progress in one transaction. Runtime inspection includes queued changes. A protected mob enters combat only after registration commits. For `LEDGER_UNAVAILABLE`, see [Troubleshooting](troubleshooting.md).
 
 ## Calculate the starting level
 

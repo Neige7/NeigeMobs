@@ -1,6 +1,5 @@
 package pers.neige.mobs.entity;
 
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -10,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
@@ -24,22 +24,30 @@ final class ActiveMobs {
     private static final class Entry {
         final @NonNull String type;
         @NonNull Mob mob;
+        @Nullable MobInstance instance;
         boolean pending;
     }
 
-    record Batch(@NonNull List<Mob> targets, @NonNull List<UUID> released) {}
+    record Batch(@NonNull List<Mob> targets, @NonNull CompletableFuture<Boolean> committed) {}
+    private record Claim(@NonNull String type, @NonNull CompletableFuture<Void> settled) {}
 
     private final @NonNull SpawnLedger ledger;
     private final @NonNull Map<UUID, Entry> byId = new LinkedHashMap<>();
     private final @NonNull Map<String, Set<Entry>> byType = new HashMap<>();
+    private final @NonNull Map<UUID, Claim> claims = new HashMap<>();
+    private final @NonNull Map<Object, Integer> clearing = new HashMap<>();
 
-    synchronized boolean add(@NonNull Mob mob, @NonNull MobSnapshot snapshot) {
+    synchronized boolean add(@NonNull Mob mob, @NonNull MobSnapshot snapshot, @Nullable MobInstance instance) {
         val id = snapshot.getUuid();
         val old = byId.get(id);
-        if (old != null && old.mob == mob) return !old.pending;
-        if (old != null) remove(id, old.mob);
-        if (!ledger.current(snapshot)) return false;
+        if (old != null && old.mob == mob) {
+            old.instance = instance;
+            if (old.pending && instance != null) instance.clearing();
+            return !old.pending;
+        }
+        if (old != null || !ledger.current(snapshot)) return false;
         val entry = new Entry(snapshot.getType(), mob);
+        entry.instance = instance;
         byId.put(id, entry);
         byType.computeIfAbsent(entry.type, ignored -> new LinkedHashSet<>()).add(entry);
         return true;
@@ -53,31 +61,75 @@ final class ActiveMobs {
         return true;
     }
 
-    synchronized void remove(@NonNull UUID id, @NonNull Mob mob) {
+    synchronized boolean remove(@NonNull UUID id, @NonNull Mob mob) {
         val entry = byId.get(id);
-        if (entry == null || entry.mob != mob) return;
+        if (entry == null || entry.mob != mob) return false;
         byId.remove(id);
         val entries = byType.get(entry.type);
         entries.remove(entry);
         if (entries.isEmpty()) byType.remove(entry.type);
+        return !entry.pending && !claims.containsKey(id);
     }
 
-    synchronized boolean pending(@NonNull UUID id) {
+    synchronized boolean owns(@NonNull UUID id, @NonNull Mob mob) {
         val entry = byId.get(id);
-        return entry != null && entry.pending;
+        return entry != null && entry.mob == mob && !entry.pending;
     }
 
-    synchronized @NonNull Batch invalidate(@Nullable UUID id, @Nullable String type) throws SQLException {
-        val released = ledger.invalidate(id, type);
+    synchronized @Nullable CompletableFuture<Boolean> claim(@NonNull Mob mob, @NonNull MobSnapshot snapshot, @NonNull UUID op) {
+        val id = snapshot.getUuid();
+        if (!owns(id, mob) || claims.containsKey(id)) return null;
+        if (clearing.containsKey("") || clearing.containsKey(snapshot.getType()) || clearing.containsKey(id)) {
+            throw new IllegalStateException("CLEAR_PENDING");
+        }
+        val result = ledger.claim(snapshot, op);
+        claims.put(id, new Claim(snapshot.getType(), new CompletableFuture<>()));
+        return result;
+    }
+
+    void settled(@NonNull UUID id) {
+        Claim claim;
+        synchronized (this) { claim = claims.remove(id); }
+        if (claim != null) claim.settled.complete(null);
+    }
+
+    // 先取得预留的死亡先完成。等待期间不持锁，不阻塞线程。
+    @NonNull CompletableFuture<Batch> invalidate(@NonNull Encounters encounters, @Nullable UUID id, @Nullable String type) {
+        CompletableFuture<?> waiting;
+        Object scope = id != null ? id : type == null ? "" : type;
+        synchronized (this) {
+            if (id != null) {
+                val claim = claims.get(id);
+                waiting = claim == null ? null : claim.settled;
+            } else {
+                val pending = claims.values().stream().filter(claim -> type == null || type.equals(claim.type))
+                        .map(Claim::settled).toArray(CompletableFuture[]::new);
+                waiting = pending.length == 0 ? null : CompletableFuture.allOf(pending);
+            }
+            if (waiting == null) return CompletableFuture.completedFuture(mark(encounters, id, type));
+            // 持续有怪物死亡时也只等待本次已受理的一批，不能无限延后全服清除。
+            clearing.merge(scope, 1, Integer::sum);
+        }
+        return waiting.thenApplyAsync(ignored -> {
+            synchronized (this) {
+                clearing.compute(scope, (key, count) -> count == 1 ? null : count - 1);
+                return mark(encounters, id, type);
+            }
+        });
+    }
+
+    private @NonNull Batch mark(@NonNull Encounters encounters, @Nullable UUID id, @Nullable String type) {
+        val committed = encounters.clear(id, type);
         val matches = id != null ? Collections.singleton(byId.get(id))
                 : type != null ? byType.getOrDefault(type, Set.of()) : byId.values();
         val targets = new ArrayList<Mob>(matches.size());
         for (val entry : matches) {
             if (entry == null || entry.pending) continue;
             entry.pending = true;
+            if (entry.instance != null) entry.instance.clearing();
             targets.add(entry.mob);
         }
-        return new Batch(targets, released);
+        return new Batch(targets, committed);
     }
 
     synchronized void clear() {

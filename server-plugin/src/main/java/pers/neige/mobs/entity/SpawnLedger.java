@@ -1,57 +1,99 @@
 package pers.neige.mobs.entity;
 
+import static pers.neige.mobs.entity.LedgerWriter.update;
+
 import java.nio.file.Path;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.logging.Logger;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
 import org.jetbrains.annotations.Nullable;
 import pers.neige.mobs.common.MobSnapshot;
 
-/** 同一后端的各区域只在预留、结算和恢复时进入此锁，不在锁内生成实体。 */
+/** 运行期只锁定内存中的占位、世代和入队顺序。写失败时停止使用推测状态，重启后以已提交数据为准。 */
 final class SpawnLedger implements AutoCloseable {
     record Key(@NonNull UUID world, @NonNull String id) {}
     record Slot(@NonNull Key point, @NonNull Key group, int cost) {}
     record Usage(int reserved, int live, int waiting) {
         int total() { return reserved + live + waiting; }
     }
+    record Change(@NonNull String key, @NonNull String json, boolean tracking) {
+        int bytes() { return 128 + (key.length() + json.length()) * 2; }
+        void write(@NonNull Connection db) throws SQLException {
+            update(db, "INSERT OR REPLACE INTO encounters VALUES(?,?,?)", key, json, tracking ? 1 : 0);
+        }
+    }
 
     private final @NonNull Map<Key, Usage> usage = new HashMap<>();
     private final @NonNull Map<UUID, Slot> slots = new HashMap<>();
     private final @NonNull Set<UUID> live = new HashSet<>();
-    private final @NonNull Set<UUID> untyped = new HashSet<>();
+    private final @NonNull Map<UUID, String> types = new HashMap<>();
+    private final @NonNull Map<String, Set<UUID>> byType = new HashMap<>();
     private final @NonNull Map<String, UUID> generations = new HashMap<>();
+    private @NonNull CompletableFuture<Boolean> lastRotation = CompletableFuture.completedFuture(true);
     private final @NonNull Map<Key, Long> cooldowns = new HashMap<>();
-    private final @NonNull Connection db;
+    final @NonNull Map<String, String> encounters = new HashMap<>();
+    final @NonNull Map<UUID, String> owners = new HashMap<>();
+    final @NonNull LedgerWriter writer;
+    // 以下两个字段仅由工作线程使用，旧 UUID 例外与新怪死亡完全分开。
+    private boolean legacy;
+    private int exceptions;
 
-    SpawnLedger(@NonNull Path folder) throws SQLException {
-        db = DriverManager.getConnection("jdbc:sqlite:" + folder.resolve("deaths.sqlite").toAbsolutePath());
+    SpawnLedger(@NonNull Path folder, boolean existing, @NonNull Logger logger) {
+        writer = new LedgerWriter(folder, existing, logger, (db, create) -> load(db, create, logger));
+        writer.start();
+    }
+
+    private void load(@NonNull Connection db, boolean create, @NonNull Logger logger) throws SQLException {
         try (val sql = db.createStatement()) {
-            sql.execute("PRAGMA synchronous=NORMAL");
-            sql.execute("CREATE TABLE IF NOT EXISTS occupants (hi INTEGER,lo INTEGER,world TEXT,point TEXT,army TEXT,cost INTEGER,"
-                    + "mob TEXT,PRIMARY KEY(hi,lo)) WITHOUT ROWID");
-            // 旧占位可能来自随机池，只能等实际实体出现后补全类型。
-            try (val columns = sql.executeQuery("SELECT 1 FROM pragma_table_info('occupants') WHERE name='mob'")) {
-                if (!columns.next()) sql.execute("ALTER TABLE occupants ADD COLUMN mob TEXT");
+            int version;
+            try (val rows = sql.executeQuery("PRAGMA user_version")) {
+                if (!rows.next()) throw new SQLException("MISSING_LEDGER_VERSION");
+                version = rows.getInt(1);
             }
-            sql.execute("CREATE INDEX IF NOT EXISTS occupants_mob ON occupants(mob)");
-            sql.execute("CREATE TABLE IF NOT EXISTS generations (mob TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID");
+            if (version != 0 && version != 4) throw new SQLException("UNKNOWN_LEDGER " + version);
+            if (version == 0) {
+                sql.execute("CREATE TABLE mob_lives(hi INTEGER,lo INTEGER,mob TEXT NOT NULL,generation TEXT NOT NULL,"
+                        + "claim TEXT,PRIMARY KEY(hi,lo))");
+                sql.execute("CREATE INDEX lives_type ON mob_lives(mob,generation)");
+                sql.execute("CREATE INDEX pending_claims ON mob_lives(claim) WHERE claim IS NOT NULL");
+                sql.execute("CREATE TABLE legacy_seals(hi INTEGER,lo INTEGER,forced INTEGER,PRIMARY KEY(hi,lo)) WITHOUT ROWID");
+                sql.execute("CREATE TABLE migration(legacy INTEGER NOT NULL)");
+                update(db, "INSERT INTO migration VALUES(?)", create ? 0 : 1);
+                sql.execute("CREATE TABLE IF NOT EXISTS occupants (hi INTEGER,lo INTEGER,world TEXT,point TEXT,army TEXT,cost INTEGER,"
+                        + "mob TEXT,PRIMARY KEY(hi,lo)) WITHOUT ROWID");
+                try (val columns = sql.executeQuery("SELECT 1 FROM pragma_table_info('occupants') WHERE name='mob'")) {
+                    if (!columns.next()) update(db, "ALTER TABLE occupants ADD COLUMN mob TEXT");
+                }
+                sql.execute("CREATE INDEX IF NOT EXISTS occupants_mob ON occupants(mob)");
+                sql.execute("CREATE TABLE IF NOT EXISTS generations (mob TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID");
+                sql.execute("CREATE TABLE IF NOT EXISTS cooldowns (world TEXT,point TEXT,expires INTEGER,PRIMARY KEY(world,point)) WITHOUT ROWID");
+                sql.execute("CREATE TABLE IF NOT EXISTS encounters (id TEXT PRIMARY KEY,state TEXT NOT NULL,tracking INTEGER NOT NULL) WITHOUT ROWID");
+                sql.execute("DELETE FROM occupants WHERE EXISTS (SELECT 1 FROM deaths WHERE deaths.hi=occupants.hi AND deaths.lo=occupants.lo)");
+                sql.execute("PRAGMA user_version=4");
+            }
+            try (val rows = sql.executeQuery("SELECT legacy,(SELECT count(*) FROM legacy_seals WHERE forced=1) FROM migration")) {
+                if (!rows.next()) throw new SQLException("MISSING_MIGRATION");
+                legacy = rows.getBoolean(1);
+                exceptions = rows.getInt(2);
+                if (!legacy) writer.pruneLegacy();
+            }
+            // 未决死亡可能已经产生原版副作用。无奖励关闭，随后在同一事务核对遭遇成员。
+            sql.execute("DELETE FROM occupants WHERE (hi,lo) IN (SELECT hi,lo FROM mob_lives WHERE claim IS NOT NULL)");
+            int abandoned = sql.executeUpdate("DELETE FROM mob_lives WHERE claim IS NOT NULL");
+            if (abandoned > 0) logger.warning("上次中断的死亡预留 " + abandoned + " 个，按无奖励移除处理");
             try (val rows = sql.executeQuery("SELECT mob,value FROM generations")) {
                 while (rows.next()) generations.put(rows.getString(1), UUID.fromString(rows.getString(2)));
             }
-            sql.execute("CREATE TABLE IF NOT EXISTS cooldowns (world TEXT,point TEXT,expires INTEGER,"
-                    + "PRIMARY KEY(world,point)) WITHOUT ROWID");
-            sql.execute("CREATE TABLE IF NOT EXISTS encounters (id TEXT PRIMARY KEY,state TEXT NOT NULL,tracking INTEGER NOT NULL) WITHOUT ROWID");
-            sql.execute("DELETE FROM occupants WHERE EXISTS (SELECT 1 FROM deaths WHERE deaths.hi=occupants.hi AND deaths.lo=occupants.lo)");
             sql.execute("DELETE FROM cooldowns WHERE expires <= " + System.currentTimeMillis());
             try (val rows = sql.executeQuery("SELECT hi,lo,world,point,army,cost,mob FROM occupants")) {
                 while (rows.next()) {
@@ -60,24 +102,30 @@ final class SpawnLedger implements AutoCloseable {
                     if (slot.cost <= 0) throw new SQLException("INVALID_SLOT");
                     val id = new UUID(rows.getLong(1), rows.getLong(2));
                     slots.put(id, slot);
-                    if (rows.getString(7) == null) untyped.add(id);
-                    update(slot.group, 0, 0, slot.cost);
+                    if (rows.getString(7) != null) index(id, rows.getString(7));
+                    adjust(slot.group, 0, 0, slot.cost);
                 }
             }
             try (val rows = sql.executeQuery("SELECT world,point,expires FROM cooldowns")) {
                 while (rows.next()) cooldowns.put(new Key(UUID.fromString(rows.getString(1)), rows.getString(2)), rows.getLong(3));
             }
-        } catch (SQLException | RuntimeException error) {
-            db.close();
-            throw error;
+            try (val rows = sql.executeQuery("SELECT id,state FROM encounters")) {
+                while (rows.next()) encounters.put(rows.getString(1), rows.getString(2));
+            }
+            Encounters.recover(this, db);
         }
+    }
+
+    private void index(@NonNull UUID id, @NonNull String type) {
+        types.put(id, type);
+        byType.computeIfAbsent(type, ignored -> new HashSet<>()).add(id);
     }
 
     synchronized @NonNull Usage usage(@NonNull Key group) {
         return usage.getOrDefault(group, new Usage(0, 0, 0));
     }
 
-    private void update(@NonNull Key group, int reserved, int active, int waiting) {
+    private void adjust(@NonNull Key group, int reserved, int active, int waiting) {
         val old = usage(group);
         val next = new Usage(old.reserved + reserved, old.live + active, old.waiting + waiting);
         if (next.total() == 0) usage.remove(group);
@@ -94,8 +142,8 @@ final class SpawnLedger implements AutoCloseable {
 
     synchronized @Nullable Reservation reserve(@NonNull Slot slot, int capacity, long now) {
         if (slot.cost <= 0 || !slot.point.world.equals(slot.group.world)) throw new IllegalArgumentException("INVALID_SLOT");
-        if (cooling(slot.point, now) || slot.cost > capacity - usage(slot.group).total()) return null;
-        update(slot.group, slot.cost, 0, 0);
+        if (!writer.ready() || cooling(slot.point, now) || slot.cost > capacity - usage(slot.group).total()) return null;
+        adjust(slot.group, slot.cost, 0, 0);
         return new Reservation(slot);
     }
 
@@ -104,35 +152,9 @@ final class SpawnLedger implements AutoCloseable {
         private final @NonNull Slot slot;
         private boolean done;
 
-        boolean confirm(@NonNull MobSnapshot mob) throws SQLException {
-            synchronized (SpawnLedger.this) {
-                val id = mob.getUuid();
-                if (done || slots.containsKey(id)) throw new IllegalStateException("DUPLICATE_CONFIRM");
-                if (!current(mob)) return false;
-                try (val sql = db.prepareStatement("INSERT INTO occupants SELECT ?,?,?,?,?,?,? "
-                        + "WHERE NOT EXISTS (SELECT 1 FROM deaths WHERE hi=? AND lo=?)")) {
-                    sql.setLong(1, id.getMostSignificantBits());
-                    sql.setLong(2, id.getLeastSignificantBits());
-                    sql.setString(3, slot.point.world.toString());
-                    sql.setString(4, slot.point.id);
-                    sql.setString(5, slot.group.id);
-                    sql.setInt(6, slot.cost);
-                    sql.setString(7, mob.getType());
-                    sql.setLong(8, id.getMostSignificantBits());
-                    sql.setLong(9, id.getLeastSignificantBits());
-                    if (sql.executeUpdate() == 0) return false;
-                }
-                slots.put(id, slot);
-                live.add(id);
-                update(slot.group, -slot.cost, slot.cost, 0);
-                done = true;
-                return true;
-            }
-        }
-
         public void close() {
             synchronized (SpawnLedger.this) {
-                if (!done) update(slot.group, -slot.cost, 0, 0);
+                if (!done) adjust(slot.group, -slot.cost, 0, 0);
                 done = true;
             }
         }
@@ -142,19 +164,6 @@ final class SpawnLedger implements AutoCloseable {
         return slots.get(id);
     }
 
-    synchronized void identify(@NonNull MobSnapshot mob) throws SQLException {
-        val id = mob.getUuid();
-        if (!untyped.contains(id)) return;
-        try (val sql = db.prepareStatement("UPDATE occupants SET mob=? WHERE hi=? AND lo=?")) {
-            sql.setString(1, mob.getType());
-            sql.setLong(2, id.getMostSignificantBits());
-            sql.setLong(3, id.getLeastSignificantBits());
-            sql.executeUpdate();
-        }
-        untyped.remove(id);
-    }
-
-    // 空键是全服默认值。按类型清除只覆盖一个键，全服清除同时废弃全部覆盖值。
     synchronized @NonNull UUID generation(@NonNull String type) {
         return generations.getOrDefault(type, generations.getOrDefault("", MobSnapshot.INITIAL_GENERATION));
     }
@@ -163,62 +172,164 @@ final class SpawnLedger implements AutoCloseable {
         return generation(mob.getType()).equals(mob.getGeneration());
     }
 
-    /** 同一事务标记失效并释放占位。全服清除时不物化已卸载的占位 UUID。 */
-    synchronized @NonNull List<UUID> invalidate(@Nullable UUID id, @Nullable String type) throws SQLException {
-        boolean all = id == null && type == null;
-        val released = new ArrayList<UUID>();
-        val key = type == null ? "" : type;
-        val next = id == null ? UUID.randomUUID() : null;
-        db.setAutoCommit(false);
-        try {
-            if (id != null) {
-                try (val sql = db.prepareStatement("INSERT OR IGNORE INTO deaths(hi,lo) VALUES(?,?)")) {
-                    sql.setLong(1, id.getMostSignificantBits());
-                    sql.setLong(2, id.getLeastSignificantBits());
-                    sql.executeUpdate();
-                }
-            } else {
-                if (all) {
-                    try (val sql = db.createStatement()) {
-                        sql.executeUpdate("DELETE FROM generations");
-                        sql.executeUpdate("DELETE FROM occupants");
-                    }
-                }
-                try (val sql = db.prepareStatement("INSERT OR REPLACE INTO generations VALUES(?,?)")) {
-                    sql.setString(1, key);
-                    sql.setString(2, next.toString());
-                    sql.executeUpdate();
-                }
-            }
-            if (!all) {
-                val filter = id != null ? "hi=? AND lo=?" : "mob=?";
-                try (val sql = db.prepareStatement("DELETE FROM occupants WHERE " + filter + " RETURNING hi,lo")) {
-                    if (id != null) {
-                        sql.setLong(1, id.getMostSignificantBits());
-                        sql.setLong(2, id.getLeastSignificantBits());
-                    } else sql.setString(1, type);
-                    try (val rows = sql.executeQuery()) {
-                        while (rows.next()) released.add(new UUID(rows.getLong(1), rows.getLong(2)));
-                    }
-                }
-            }
-            db.commit();
-        } catch (SQLException failure) {
-            db.rollback();
-            throw failure;
-        } finally {
-            db.setAutoCommit(true);
+    synchronized @NonNull CompletableFuture<Boolean> rotation() {
+        return lastRotation;
+    }
+
+    private static void insert(@NonNull Connection db, @NonNull MobSnapshot mob) throws SQLException {
+        val id = mob.getUuid();
+        update(db, "INSERT INTO mob_lives VALUES(?,?,?,?,NULL)", id.getMostSignificantBits(), id.getLeastSignificantBits(),
+                mob.getType(), mob.getGeneration());
+    }
+
+    synchronized @NonNull CompletableFuture<Boolean> birth(@NonNull MobSnapshot mob, @Nullable Reservation reservation,
+                                                           @Nullable Change change) {
+        val id = mob.getUuid();
+        if (reservation != null && reservation.done || slots.containsKey(id)) throw new IllegalStateException("DUPLICATE_CONFIRM");
+        if (!current(mob)) return CompletableFuture.completedFuture(false);
+        val slot = reservation == null ? null : reservation.slot;
+        val result = writer.submit(1024 + (change == null ? 0 : change.bytes()), 0, false, db -> {
+            insert(db, mob);
+            if (slot != null) update(db, "INSERT INTO occupants VALUES(?,?,?,?,?,?,?)", id.getMostSignificantBits(),
+                    id.getLeastSignificantBits(), slot.point.world, slot.point.id, slot.group.id, slot.cost, mob.getType());
+            if (change != null) change.write(db);
+            return true;
+        });
+        if (reservation != null) {
+            reservation.done = true;
+            slots.put(id, slot);
+            index(id, mob.getType());
+            live.add(id);
+            adjust(slot.group, -slot.cost, slot.cost, 0);
         }
-        if (all) {
-            generations.clear();
-            slots.clear();
-            live.clear();
-            untyped.clear();
-            usage.values().removeIf(value -> value.reserved == 0);
-            usage.replaceAll((group, value) -> new Usage(value.reserved, 0, 0));
-        } else released.forEach(this::forget);
-        if (id == null) generations.put(key, next);
-        return released;
+        if (change != null) encounters.put(change.key, change.json);
+        return result;
+    }
+
+    synchronized @NonNull CompletableFuture<Boolean> restore(@NonNull MobSnapshot mob, boolean old) {
+        val id = mob.getUuid();
+        long hi = id.getMostSignificantBits(), lo = id.getLeastSignificantBits();
+        if (!current(mob)) return CompletableFuture.completedFuture(false);
+        boolean identify = slots.containsKey(id) && !types.containsKey(id);
+        val result = writer.submit(512, 0, false, db -> {
+            try (val sql = db.prepareStatement("SELECT mob,generation,claim FROM mob_lives WHERE hi=? AND lo=?")) {
+                sql.setLong(1, hi);
+                sql.setLong(2, lo);
+                try (val rows = sql.executeQuery()) {
+                    if (rows.next()) return mob.getType().equals(rows.getString(1))
+                            && mob.getGeneration().toString().equals(rows.getString(2)) && rows.getString(3) == null;
+                }
+            }
+            if (!old || !legacy || update(db, "INSERT OR IGNORE INTO legacy_seals SELECT ?,?,0 "
+                    + "WHERE NOT EXISTS (SELECT 1 FROM deaths WHERE hi=? AND lo=?)", hi, lo, hi, lo) != 1) return false;
+            insert(db, mob);
+            if (identify) update(db, "UPDATE occupants SET mob=? WHERE hi=? AND lo=?", mob.getType(), hi, lo);
+            return true;
+        });
+        if (identify) index(id, mob.getType());
+        return result;
+    }
+
+    synchronized @NonNull CompletableFuture<Boolean> claim(@NonNull MobSnapshot mob, @NonNull UUID op) {
+        val id = mob.getUuid();
+        if (!current(mob)) throw new IllegalStateException("STALE_LIFE");
+        return writer.submit(512, 1, false, db -> {
+            if (update(db, "UPDATE mob_lives SET claim=? WHERE hi=? AND lo=? AND mob=? AND generation=? AND claim IS NULL",
+                    op, id.getMostSignificantBits(), id.getLeastSignificantBits(), mob.getType(), mob.getGeneration()) != 1) {
+                throw new SQLException("LOST_LIFE " + id);
+            }
+            return true;
+        });
+    }
+
+    synchronized @NonNull CompletableFuture<Boolean> cancel(@NonNull UUID id, @NonNull UUID op) {
+        return writer.submit(256, -1, true, db -> {
+            if (update(db, "UPDATE mob_lives SET claim=NULL WHERE hi=? AND lo=? AND claim=?",
+                    id.getMostSignificantBits(), id.getLeastSignificantBits(), op) != 1) throw new SQLException("LOST_CLAIM " + id);
+            return true;
+        });
+    }
+
+    synchronized @NonNull CompletableFuture<Boolean> finish(@NonNull UUID id, @Nullable UUID op, long expires,
+                                                            @Nullable Change change) {
+        val slot = slots.get(id);
+        long hi = id.getMostSignificantBits(), lo = id.getLeastSignificantBits();
+        val result = writer.submit(512 + (change == null ? 0 : change.bytes()), op == null ? 0 : -1, true, db -> {
+            int deleted = update(db, "DELETE FROM mob_lives WHERE hi=? AND lo=? AND claim IS ?", hi, lo, op);
+            if (deleted == 0 && op != null) throw new SQLException("LOST_CLAIM " + id);
+            if (slot != null) {
+                update(db, "DELETE FROM occupants WHERE hi=? AND lo=?", hi, lo);
+                if (expires > 0) update(db, "INSERT INTO cooldowns VALUES(?,?,?) ON CONFLICT(world,point)"
+                        + " DO UPDATE SET expires=MAX(expires,excluded.expires)", slot.point.world, slot.point.id, expires);
+            }
+            if (change != null) change.write(db);
+            return deleted != 0;
+        });
+        if (slot != null && expires > 0) cooldowns.merge(slot.point, expires, Math::max);
+        forget(id);
+        if (change != null) encounters.put(change.key, change.json);
+        return result;
+    }
+
+    synchronized @NonNull List<UUID> members(@Nullable UUID id, @Nullable String type) {
+        if (id != null) return List.of(id);
+        if (type == null) return List.copyOf(owners.keySet());
+        return byType.getOrDefault(type, Set.of()).stream().filter(owners::containsKey).toList();
+    }
+
+    synchronized @NonNull CompletableFuture<Boolean> invalidate(@Nullable UUID id, @Nullable String type,
+                                                                @NonNull List<Change> changes) {
+        val key = type == null ? "" : type;
+        val previous = generation(key);
+        boolean knownSlot = id != null && slots.containsKey(id);
+        val next = UUID.randomUUID();
+        long size = 512 + changes.stream().mapToLong(Change::bytes).sum();
+        if (size > Integer.MAX_VALUE) throw new IllegalStateException("LEDGER_BUSY");
+        val result = writer.submit((int) size, 0, false, db -> {
+            if (id != null) {
+                long hi = id.getMostSignificantBits(), lo = id.getLeastSignificantBits();
+                int deleted = update(db, "DELETE FROM mob_lives WHERE hi=? AND lo=?", hi, lo);
+                if (deleted == 0 && legacy) {
+                    if (knownSlot) update(db, "INSERT OR IGNORE INTO legacy_seals VALUES(?,?,0)", hi, lo);
+                    else {
+                        if (exceptions >= 65536) return false;
+                        exceptions += update(db, "INSERT OR IGNORE INTO legacy_seals VALUES(?,?,1)", hi, lo);
+                    }
+                }
+                update(db, "DELETE FROM occupants WHERE hi=? AND lo=?", hi, lo);
+            } else {
+                if (type == null) {
+                    update(db, "DELETE FROM generations");
+                    update(db, "DELETE FROM occupants");
+                    update(db, "UPDATE migration SET legacy=0");
+                    legacy = false;
+                    writer.pruneLegacy();
+                } else update(db, "DELETE FROM occupants WHERE mob=?", type);
+                update(db, "INSERT OR REPLACE INTO generations VALUES(?,?)", key, next);
+                writer.sweep(type, previous);
+            }
+            for (val change : changes) change.write(db);
+            return true;
+        });
+        if (id != null) forget(id);
+        else {
+            lastRotation = result;
+            if (type == null) {
+                generations.clear();
+                slots.clear();
+                types.clear();
+                byType.clear();
+                live.clear();
+                usage.values().removeIf(value -> value.reserved == 0);
+                usage.replaceAll((group, value) -> new Usage(value.reserved, 0, 0));
+            } else {
+                val members = byType.remove(type);
+                if (members != null) members.forEach(this::forget);
+            }
+            generations.put(key, next);
+        }
+        for (val change : changes) encounters.put(change.key, change.json);
+        return result;
     }
 
     synchronized void loaded(@NonNull UUID id, boolean active) {
@@ -226,73 +337,21 @@ final class SpawnLedger implements AutoCloseable {
         if (slot == null) return;
         if (active ? live.add(id) : live.remove(id)) {
             int delta = active ? slot.cost : -slot.cost;
-            update(slot.group, 0, delta, -delta);
+            adjust(slot.group, 0, delta, -delta);
         }
-    }
-
-    synchronized boolean release(@NonNull UUID id, long expires) throws SQLException {
-        val slot = slots.get(id);
-        if (slot == null) return false;
-        db.setAutoCommit(false);
-        try (val sql = db.prepareStatement("DELETE FROM occupants WHERE hi=? AND lo=?")) {
-            sql.setLong(1, id.getMostSignificantBits());
-            sql.setLong(2, id.getLeastSignificantBits());
-            sql.executeUpdate();
-            if (expires > 0) {
-                try (val timer = db.prepareStatement("INSERT INTO cooldowns VALUES(?,?,?) ON CONFLICT(world,point)"
-                        + " DO UPDATE SET expires=MAX(expires,excluded.expires)")) {
-                    timer.setString(1, slot.point.world.toString());
-                    timer.setString(2, slot.point.id);
-                    timer.setLong(3, expires);
-                    timer.executeUpdate();
-                }
-            }
-            db.commit();
-        } catch (SQLException failure) {
-            db.rollback();
-            throw failure;
-        } finally {
-            db.setAutoCommit(true);
-        }
-        if (expires > 0) cooldowns.merge(slot.point, expires, Math::max);
-        forget(id);
-        return true;
     }
 
     private void forget(@NonNull UUID id) {
         val slot = slots.remove(id);
-        untyped.remove(id);
-        if (live.remove(id)) update(slot.group, 0, -slot.cost, 0);
-        else update(slot.group, 0, 0, -slot.cost);
+        if (slot == null) return;
+        val type = types.remove(id);
+        val members = byType.get(type);
+        if (members != null && members.remove(id) && members.isEmpty()) byType.remove(type);
+        if (live.remove(id)) adjust(slot.group, 0, -slot.cost, 0);
+        else adjust(slot.group, 0, 0, -slot.cost);
     }
 
-    synchronized @NonNull Map<String, String> tracking() throws SQLException {
-        val result = new HashMap<String, String>();
-        try (val sql = db.createStatement(); val rows = sql.executeQuery("SELECT id,state FROM encounters WHERE tracking=1")) {
-            while (rows.next()) result.put(rows.getString(1), rows.getString(2));
-        }
-        return result;
-    }
-
-    synchronized @Nullable String encounter(@NonNull String key) throws SQLException {
-        try (val sql = db.prepareStatement("SELECT state FROM encounters WHERE id=?")) {
-            sql.setString(1, key);
-            try (val rows = sql.executeQuery()) {
-                return rows.next() ? rows.getString(1) : null;
-            }
-        }
-    }
-
-    synchronized void saveEncounter(@NonNull String key, @NonNull String state, boolean tracking) throws SQLException {
-        try (val sql = db.prepareStatement("INSERT OR REPLACE INTO encounters VALUES(?,?,?)")) {
-            sql.setString(1, key);
-            sql.setString(2, state);
-            sql.setBoolean(3, tracking);
-            sql.executeUpdate();
-        }
-    }
-
-    public synchronized void close() throws SQLException {
-        db.close();
+    public void close() {
+        writer.close();
     }
 }

@@ -10,6 +10,7 @@ Run `/neigemobs status` and `/neigemobs check` on the affected backend. Record t
 | Missing dependency or database unavailable | Install the full NeigeItems plugin. Confirm MySQLSaferModified has started and can create and access its tables. After fixing dependencies, fully restart the backend. |
 | `PERMISSION_REQUIRED` | Status needs `neigemobs.status`. Removal needs `neigemobs.kill`. Checks and reloads need `neigemobs.admin`. |
 | `INVALID_TARGET`, `KILL_FAILED` | For invalid targets, check the full UUID or namespaced definition ID. For removal failures, check backend logs, write access to `deaths.sqlite` and free space. The marker may already have committed. Check for new spawns before retrying. |
+| `LEDGER_UNAVAILABLE`, `LEDGER_BUSY` | Check `ledger` in `/neigemobs status`, especially `ready`, `failed`, `queued`, `oldest-ms`, `rejected` and `claims`. Reduce spawns and removals during backlogs. Check for external writers and disk problems. After failure, stop, check matched backups, repair and restart. Never clear tables by hand. |
 | `PLAYER_OR_PERMISSION_REQUIRED` | Run the spawn command as a player with `neigemobs.spawn`. |
 
 ## Locate a YAML error

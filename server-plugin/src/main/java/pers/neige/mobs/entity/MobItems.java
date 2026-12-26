@@ -162,9 +162,9 @@ class MobItems {
         else result.add(drop);
     }
 
-    static void drop(@NonNull NeigeMobsPlugin plugin, @NonNull EntityDeathEvent event,
+    static @Nullable Runnable plan(@NonNull NeigeMobsPlugin plugin, @NonNull EntityDeathEvent event,
                      @NonNull MobInstance instance, @NonNull Rule definition, @NonNull Map<String, Rule> tables) {
-        if (definition.section("drops").isEmpty()) return;
+        if (definition.section("drops").isEmpty()) return null;
         val drops = new ArrayList<Rule>();
         Supplier<ActionContext> context = () -> {
             val entity = event.getEntity();
@@ -211,10 +211,10 @@ class MobItems {
                 }
             }
         }
-        if (rewards.isEmpty() && experience.isEmpty()) return;
+        if (rewards.isEmpty() && experience.isEmpty()) return null;
         val at = event.getEntity().getLocation();
-        // 在 MONITOR 确认死亡后只传入坐标与奖励数据，保留原版掉落和经验。
-        Bukkit.getRegionScheduler().run(plugin, at, task -> {
+        // 仅在结算提交后安排一次投放，不跨线程读取事件或重新抽取。
+        return () -> Bukkit.getRegionScheduler().run(plugin, at, task -> {
             if (!at.isWorldLoaded() || !at.getWorld().isChunkLoaded(at.getBlockX() >> 4, at.getBlockZ() >> 4)) {
                 plugin.getLogger().warning("掉落区块已卸载，跳过 " + (rewards.size() + experience.size()) + " 项奖励");
                 return;

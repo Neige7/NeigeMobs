@@ -3,9 +3,11 @@ name: neige-mobs
 description: 配置、开发和排查 NeigeMobs 怪物、AI、BOSS、技能、JS、刷新、掉落、可选客户端和附属 API。Use for NeigeMobs YAML, combat and scripting, server add-ons, source checks and bilingual guides on Paper/Folia 26.3 or Paper 1.20.1.
 ---
 
-# NeigeMobs
+# NeigeMobs 1.2.0
 
 ## English
+
+For recovery, check the [upgrade guide](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/upgrading.md), ledger readiness and the saved world together. Allow registration and death to span ticks.
 
 Use the user's language. For an English request, follow the relevant manual links here and open only the matching source map. The maps contain Chinese notes and searchable Java symbols. Keep YAML keys, namespaced IDs and commands unchanged.
 
@@ -23,6 +25,8 @@ Confirm the Minecraft version and backend before choosing an example. Resolve `s
 Return file paths, an explicit replacement or insertion point, and checks for both activation and rejection. Distinguish static validation from a live run. To check this skill in a checkout, run `python -B .agents/skills/neige-mobs/scripts/check_sources.py` from the project root.
 
 ## 中文
+
+处理死亡或回档时，先核对[升级说明](../../../docs/upgrading.md)、账本就绪状态和世界备份。生成登记与死亡确认可跨刻，按[刷新和掉落](references/world.md)核对未决死亡和奖励。
 
 根据用户要改的行为选择一页。先确认游戏版本、服务端平台、现有定义 ID 和实际加载的依赖。仅有安装包时按同版手册操作，标注无法从源码核实的细节。
 

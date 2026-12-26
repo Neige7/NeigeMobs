@@ -6,6 +6,11 @@
 - [升级](../../../../docs/upgrading.md)前备份配置、世界和变量存储。按 `server-plugin:migration.UpgradeCheck#prepare` 和 `server-plugin:NeigeMobsPlugin#onServerLoad` 核对 `migrations/` 的[版本索引](../../../../server-plugin/src/main/resources/migrations/index.yml)与启动提示。已有安装缺少新装示例时只合入所需定义，保留用户 ID。定义检查失败时先修复，再重启确认版本记录。
 - [附属接入](../../../../docs/server-api.md)从 `server-plugin:NeigeMobsPlugin#onLoad` 到 `server-plugin:entity.MobService#find`，仅在插件已启用且当前区域拥有实体时访问。按需求选择 `server-plugin:script.SkillExtensions#register`、`server-plugin:entity.MobGoals#register`、`server-plugin:entity.MobNavigation#register` 或 `server-plugin:entity.AttributeOverrides#register`。保留并关闭注册句柄，核对 `server-plugin:entity.MobService#disabled`。
 
+## 清除怪物
+
+- [清除命令](../../../../docs/getting-started.md)要求独立权限 `neigemobs.kill`。在目标后端核实 UUID 或 NM 定义 ID。执行前确认范围和备份，`killall` 影响本后端所有世界。附属用 `server-plugin:entity.MobService#kill`、`server-plugin:entity.MobService#killType` 和 `server-plugin:entity.MobService#killAll`，完成后再调度新一批生成。
+- 从 `server-plugin:entity.ActiveMobs#invalidate`、`server-plugin:entity.SpawnLedger#invalidate` 到 `common:common.MobSnapshot#decode` 和 `server-plugin:entity.MobService#prepare` 核对活动索引与存档标记。检查卸载、重启、重新加载和同类型新生怪物，区分已加载命中数与实际移除时间。旧占位限制见[刷新](../../../../docs/spawning.md)。
+
 ## 可选增强
 
 - 参考[观察者示例](../../../../examples/views/mobs/guardian.yml)和[客户端表现](../../../../docs/client-effects.md)。`/neigemobs status` 中 `client-ready` 反映当前连接握手，`views-ready` 反映状态同步能力。`server-plugin:network.ClientLinks#onPluginMessageReceived` 核对会话和回包。`common:common.network.ClientViews#receive` 按连接接受状态，旧连接的包无效。

@@ -15,7 +15,7 @@
 | 内容 | 保留原因 |
 | --- | --- |
 | 后端、代理、客户端的原 JAR 与配置 | 回退时恢复同一组插件、协议与资源。 |
-| 各后端的完整世界与 `plugins/NeigeMobs/` | 世界保存怪物、阶段和持久变量。`deaths.sqlite` 记录已确认死亡及刷怪占位，`variables.sqlite` 保存本地变量。一起保留目录内的 SQLite 附属文件和 `version.txt`。 |
+| 各后端的完整世界与 `plugins/NeigeMobs/` | 世界保存怪物、清除标记、阶段和持久变量。`deaths.sqlite` 记录已确认死亡、按 UUID 清除的记录、全服和分类型的当前标记及刷怪占位，`variables.sqlite` 保存本地变量。一起保留目录内的 SQLite 附属文件和 `version.txt`。 |
 | MySQL 玩家数据与各后端的稳定标识 | 保持玩家 UUID、本服分区和共享值对应。不要只还原一个后端的共享进度。 |
 | NeigeItems 定义和可选的 NeigeEngine 资源 | 让同一物品和模型 ID 指向匹配的内容。 |
 

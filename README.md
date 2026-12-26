@@ -1,4 +1,4 @@
-# NeigeMobs 1.0.1
+# NeigeMobs 1.1.0
 
 **简体中文** · [English](README.en.md)
 
@@ -22,7 +22,7 @@
 | 26.3 | Paper 或 Folia | NeoForge 26.3.0.117 | 25 |
 | 1.20.1 | Paper build 117 | Forge 47.3.0、47.4.1 | 17 |
 
-在 Forge 47.3.0 上遇到 `ResourceLocation.parse` 启动错误时，请将客户端 Mod 更新至 1.0.1 或更高版本。[无需手动迁移](server-plugin/src/main/resources/migrations/1.0.1.md)。
+1.1.0 新增[按 UUID、定义或全服清除怪物](docs/getting-started.md#清除怪物)，覆盖已卸载的怪物。[无需手动迁移](server-plugin/src/main/resources/migrations/1.1.0.md)。在 Forge 47.3.0 上遇到 `ResourceLocation.parse` 启动错误时，请将客户端 Mod 更新至 1.0.1 或更高版本。
 
 每个后端的 `plugins/` 放入 NeigeMobs、另行下载的 [NeigeItems 完整插件](https://github.com/Neige7/NeigeItems-Kotlin/releases)和 `MySQLSaferModified-1.2.7.jar`。后者在同一 Release 的 **Assets** 与[仓库](libs/MySQLSaferModified-1.2.7.jar)中均可取得。每个前置只放一份。先配置好 MySQLSaferModified 的数据库，两个前置就绪后 NeigeMobs 才能启用。
 

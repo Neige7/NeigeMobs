@@ -38,4 +38,16 @@ Commands below use in-game syntax. Omit the leading `/` at the console. Run `spa
 
 In an open area, bring the wolf from above 20 health down to 20 or less without killing it. The first crossing sends a warning and grants 4 absorption points. Further hits do not renew the shield. The [sentry](../../../../../server-plugin/src/main/resources/mobs/sentry.yml) calls a [separate skill](../../../../../server-plugin/src/main/resources/skills/last-stand.yml). Existing data directories may lack these examples. In that case, add [your first mob](first-mob.md) directly.
 
-Operators get all three permissions by default. `neigemobs.status` reads status, `neigemobs.spawn` spawns at the player’s location, and `neigemobs.admin` covers inspection, validation, preview and reload. For `UNKNOWN_MOB` or a missing active revision, see [Troubleshooting](troubleshooting.md). For local builds, see the [source guide](source-guide.md).
+Operators get all four permissions by default. `neigemobs.status` reads status, `neigemobs.spawn` spawns at the player’s location, `neigemobs.admin` covers inspection, validation, preview and reload, and `neigemobs.kill` controls removal separately. For `UNKNOWN_MOB` or a missing active revision, see [Troubleshooting](troubleshooting.md). For local builds, see the [source guide](source-guide.md).
+
+## Remove mobs
+
+Players and the console can remove mobs across all worlds on the current backend, including unloaded mobs. Check the scope on a copy first. Reloading cannot undo a clear.
+
+| Target | Command |
+| --- | --- |
+| One mob | `/neigemobs kill <UUID>` with the full UUID returned by `spawn` |
+| One definition | `/neigemobs kill ruins:sentry` leaves other definitions of the same vanilla species alone |
+| All NM mobs on this backend | `/neigemobs killall` |
+
+The reply's `matched-active` counts newly marked loaded targets. Even when it is zero, the backend records a valid UUID or definition ID, including IDs removed from configuration. Loaded targets leave in batches. Unloaded targets are removed on their next load without forcing any chunks to load. Removal skips death skills, rewards and death cooldowns. Spawners stay active, so disable them first if you want to prevent replacements. See the [server API](server-api.md) for add-ons.

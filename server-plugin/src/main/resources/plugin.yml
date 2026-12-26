@@ -24,10 +24,10 @@ softdepend:
 commands:
   # 查询运行状态。
   neigemobs:
-    # 返回服务端和客户端握手信息。
-    description: 查询 NeigeMobs 状态
+    # 提供状态查询和怪物管理。
+    description: 查询 NeigeMobs 状态和管理怪物
     # 可用的子命令。
-    usage: /neigemobs status | spawn 怪物ID | spawner 刷怪点ID | describe [类别 [类型]] | check [类别 草案名 [事件]] | preview 怪物ID half-health | reload
+    usage: /neigemobs status | spawn 怪物ID | kill <UUID或怪物ID> | killall | spawner 刷怪点ID | describe [类别 [类型]] | check [类别 草案名 [事件]] | preview 怪物ID half-health | reload
 # 默认权限。
 permissions:
   # 查询节点、校验和重载定义。
@@ -36,6 +36,10 @@ permissions:
     default: op
   # 在玩家位置生成一只守卫。
   neigemobs.spawn:
+    # 仅管理员默认拥有。
+    default: op
+  # 清除本后端指定 UUID、指定定义或全部怪物。
+  neigemobs.kill:
     # 仅管理员默认拥有。
     default: op
   # 允许查询运行状态。

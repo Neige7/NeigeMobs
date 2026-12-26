@@ -85,6 +85,20 @@ Here `nm` is an enabled `NeigeMobsPlugin.getInstance()`. Operate in the entity's
 | Check and reload | `nm.getDefinitions().check("condition", "hurt", yaml)` validates one node. `nm.reloadDefinitions()` returns a `CompletableFuture<JsonObject>`. Inspect `status`, `applied` and `active-revision` on completion. Another pending reload yields `BUSY`. Keep the region thread free while waiting |
 | Check client support | `nm.hasClient(player)` checks the current handshake and `nm.getLinks().isViewReady(player)` checks view synchronization. [NeigeEngine](client-effects.md) handles models and animations separately |
 
+## Remove mobs
+
+Check caller permissions in the add-on. Each independent call returns a `CompletableFuture<Integer>` and can be made across regions without keeping a Bukkit entity reference.
+
+| Target | Call |
+| --- | --- |
+| One UUID | `nm.getMobs().kill(uuid)` |
+| One NM definition ID | `nm.getMobs().killType("ruins:sentry")` |
+| All NM mobs on this backend | `nm.getMobs().killAll()` |
+
+Success means the marker is committed and loaded targets have been submitted to their entity schedulers. The result counts newly marked loaded targets. Actual removal runs in batches. Storage or scheduling failures complete the future exceptionally. A malformed type throws `IllegalArgumentException` immediately. No chunk loads are required. Never block a region thread waiting for the future.
+
+To keep a new wave, schedule its `spawn` calls on the destination region from a successful completion callback. See the [commands](getting-started.md) for scope and spawner behavior. Back up and restore worlds together with `deaths.sqlite`.
+
 ## Extend AI, navigation and attributes
 
 Access these registries through `nm.getMobs()`. Register with an enabled plugin instance. Keep each returned `AutoCloseable`, close it when no longer needed and handle any close failure. NeigeMobs also releases the plugin's registrations on its disable event. Register again on enable.

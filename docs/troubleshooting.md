@@ -8,7 +8,8 @@
 | --- | --- |
 | 管理命令不存在 | 在对应后端控制台查启动时第一条插件报错。按[安装包对照](compatibility-1201.md)核对后端、Java、插件目录和重复 JAR。不要在代理控制台执行后端命令。 |
 | 前置缺失或数据库未就绪 | 确认安装完整 NeigeItems，MySQLSaferModified 已启用且能创建和访问表。修复前置后完整重启后端。 |
-| `PERMISSION_REQUIRED` | 状态查询需要 `neigemobs.status`，其余管理操作需要 `neigemobs.admin`。 |
+| `PERMISSION_REQUIRED` | 状态查询需要 `neigemobs.status`，清除怪物需要 `neigemobs.kill`，检查和重载需要 `neigemobs.admin`。 |
+| `INVALID_TARGET`、`KILL_FAILED` | 前者检查完整 UUID 或命名空间定义 ID。后者先查后端日志、`deaths.sqlite` 写权限和磁盘空间。清除标记可能已经提交，重试前确认是否有新生成的怪物。 |
 | `PLAYER_OR_PERMISSION_REQUIRED` | 以持有 `neigemobs.spawn` 权限的玩家执行生成命令。 |
 
 ## 找到报错的 YAML

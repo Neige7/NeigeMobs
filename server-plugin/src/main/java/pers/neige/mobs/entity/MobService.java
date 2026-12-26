@@ -4,6 +4,10 @@ import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent;
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
 import java.io.IOException;
 import java.sql.SQLException;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import lombok.Getter;
 import lombok.NonNull;
@@ -40,11 +44,13 @@ public final class MobService implements Listener, AutoCloseable {
     final @NonNull TargetEffects targetEffects = new TargetEffects();
     private final @NonNull MobEvents events = new PlatformMobEvents();
     private @Nullable DeathLedger deaths;
-    private @Nullable SpawnService spawners;
+    private volatile @Nullable SpawnService spawners;
+    private final @NonNull Set<CompletableFuture<Integer>> removals = ConcurrentHashMap.newKeySet();
 
     public @NonNull SpawnService getSpawners() {
-        if (spawners == null) throw new IllegalStateException("NOT_LOADED");
-        return spawners;
+        val service = spawners;
+        if (service == null) throw new IllegalStateException("NOT_LOADED");
+        return service;
     }
 
     public void start() {
@@ -101,6 +107,57 @@ public final class MobService implements Listener, AutoCloseable {
     public @Nullable MobInstance find(@NonNull Entity entity) {
         val mob = handle(entity);
         return mob == null ? null : mob.getInstance();
+    }
+
+    /** 按 UUID 持久标记，即使当前未加载。返回本次新标记的已加载目标数。 */
+    public @NonNull CompletableFuture<Integer> kill(@NonNull UUID id) {
+        return clear(id, null);
+    }
+
+    /** 按 NM 定义 ID 清除，允许清理已从配置删除的类型。 */
+    public @NonNull CompletableFuture<Integer> killType(@NonNull String type) {
+        if (!MobSnapshot.validType(type)) throw new IllegalArgumentException("INVALID_TYPE");
+        return clear(null, type);
+    }
+
+    /** 清除本后端的所有 NM 实体。完成时标记已落盘，已加载目标已提交给各自的区域。 */
+    public @NonNull CompletableFuture<Integer> killAll() {
+        return clear(null, null);
+    }
+
+    private @NonNull CompletableFuture<Integer> clear(@Nullable UUID id, @Nullable String type) {
+        val service = getSpawners();
+        val result = new CompletableFuture<Integer>();
+        removals.add(result);
+        result.whenComplete((count, error) -> removals.remove(result));
+        try {
+            Bukkit.getAsyncScheduler().runNow(plugin, ignored -> {
+                try {
+                    if (service != spawners || !plugin.isEnabled()) throw new IllegalStateException("NOT_LOADED");
+                    val batch = service.getActiveMobs().invalidate(id, type);
+                    int count = 0;
+                    for (val mob : batch.targets()) {
+                        // 大批量清除错开执行，避免同一刻集中处理所有实体离开世界的回调。
+                        discard(mob, 1 + count++ / 128);
+                    }
+                    service.getEncounters().cleared(batch.released(), id == null && type == null);
+                    result.complete(count);
+                } catch (SQLException | RuntimeException failure) {
+                    result.completeExceptionally(failure);
+                }
+            });
+        } catch (RuntimeException failure) {
+            result.completeExceptionally(failure);
+        }
+        return result;
+    }
+
+    private void discard(@NonNull Mob mob, long delay) {
+        mob.getScheduler().runDelayed(plugin, task -> {
+            if (!mob.isValid()) return;
+            mob.eject();
+            mob.remove();
+        }, null, delay);
     }
 
     public @Nullable NeigeMob handle(@NonNull Entity entity) {
@@ -164,7 +221,7 @@ public final class MobService implements Listener, AutoCloseable {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void dying(@NonNull EntityDeathEvent event) {
         val instance = find(event.getEntity());
-        if (instance == null) return;
+        if (instance == null || getSpawners().getActiveMobs().pending(instance.getSnapshot().getUuid())) return;
         val change = instance.intercept("dying", null, 0, null, null);
         if (change == null || change.getRevive() <= 0) return;
         event.setReviveHealth(change.getRevive());
@@ -176,6 +233,7 @@ public final class MobService implements Listener, AutoCloseable {
         val entity = event.getEntity();
         if (!(entity instanceof Mob) || !entity.getPersistentDataContainer().has(MobInstance.KEY)) return;
         val id = entity.getUniqueId();
+        if (getSpawners().getActiveMobs().pending(id)) return;
         try {
             val instance = find(entity);
             if (instance == null) {
@@ -200,8 +258,10 @@ public final class MobService implements Listener, AutoCloseable {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onAdd(@NonNull EntityAddToWorldEvent event) {
         if (!(event.getEntity() instanceof Mob entity)) return;
-        if (NmsAccess.find(entity) != null) getSpawners().loaded(entity);
-        else prepare(entity, false);
+        val instance = NmsAccess.find(entity);
+        if (instance == null) prepare(entity, false);
+        else if (getSpawners().getActiveMobs().add(entity, instance.getSnapshot())) getSpawners().loaded(entity);
+        else discard(entity, 1);
     }
 
     @EventHandler
@@ -217,6 +277,9 @@ public final class MobService implements Listener, AutoCloseable {
         if (event.getEntity() instanceof org.bukkit.entity.LivingEntity living) targetEffects.retire(living);
         if (!(event.getEntity() instanceof Mob entity)) return;
         val instance = NmsAccess.find(entity);
+        if (instance != null || entity.getPersistentDataContainer().has(MobInstance.KEY)) {
+            getSpawners().getActiveMobs().remove(entity.getUniqueId(), entity);
+        }
         if (instance != null) {
             instance.retire();
             getSpawners().removed(entity.getUniqueId(), NmsAccess.destroyed(entity), false);
@@ -232,13 +295,16 @@ public final class MobService implements Listener, AutoCloseable {
             val bytes = data.get(MobInstance.KEY, PersistentDataType.BYTE_ARRAY);
             if (bytes == null) throw new IllegalArgumentException("MISSING_DATA");
             val saved = MobSnapshot.decode(id, bytes);
+            val service = getSpawners();
+            service.getLedger().identify(saved);
+            if (!service.getActiveMobs().add(old, saved) || deaths.contains(id)) {
+                service.removed(id, true, false);
+                discard(old, 1);
+                return;
+            }
             if (data.has(MobInstance.TEMPORARY_VEHICLE_KEY, PersistentDataType.BYTE)) {
                 // 等世界完成乘客树插入。临时载具定义可能已经删除，骑手仍应正常恢复。
-                old.getScheduler().run(plugin, task -> {
-                    if (!old.isValid() || find(old) != null) return;
-                    old.eject();
-                    old.remove();
-                }, null);
+                discard(old, 1);
                 return;
             }
             val definitions = plugin.getDefinitions().getActive();
@@ -252,7 +318,7 @@ public final class MobService implements Listener, AutoCloseable {
             }
             if (alreadyLoaded) restore(old, saved);
             else old.getScheduler().run(plugin, task -> restore(old, saved), null);
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException | SQLException failure) {
             plugin.getLogger().log(Level.SEVERE, "守卫数据校验失败 " + id + " " + failure.getMessage(), failure);
         }
     }
@@ -261,10 +327,8 @@ public final class MobService implements Listener, AutoCloseable {
         val id = saved.getUuid();
         if (!old.isValid() || old.isDead() || !old.getUniqueId().equals(id) || find(old) != null) return;
         try {
-            if (deaths.contains(id)) {
-                old.remove();
-                return;
-            }
+            val active = getSpawners().getActiveMobs();
+            if (active.pending(id)) return;
             val definitions = plugin.getDefinitions().getActive();
             val rule = definitions == null ? null : definitions.getMobs().get(saved.getType());
             if (rule == null || !base(old).equals(rule.getType())) {
@@ -278,8 +342,14 @@ public final class MobService implements Listener, AutoCloseable {
             if (!id.equals(replacement.getUniqueId())) throw new IllegalStateException("UUID_MISMATCH");
             val vehicle = old.getVehicle();
             val passengers = old.getPassengers();
-            old.remove();
-            if (!NmsAccess.insert(guard, true)) throw new IllegalStateException("INSERT_FAILED");
+            if (!active.replace(id, old, replacement)) return;
+            try {
+                old.remove();
+                if (!NmsAccess.insert(guard, true)) throw new IllegalStateException("INSERT_FAILED");
+            } catch (RuntimeException failure) {
+                active.remove(id, replacement);
+                throw failure;
+            }
             guard.getInstance().syncAttributes(attributes);
             guard.getInstance().reconnectParent();
             if (vehicle != null && !vehicle.addPassenger(replacement)) {
@@ -288,13 +358,14 @@ public final class MobService implements Listener, AutoCloseable {
             for (val passenger : passengers) {
                 if (!replacement.addPassenger(passenger)) plugin.getLogger().warning("PASSENGER_REJECTED " + id);
             }
-        } catch (RuntimeException | SQLException failure) {
+        } catch (RuntimeException failure) {
             plugin.getLogger().log(Level.SEVERE, "守卫恢复失败 " + id + " " + failure.getMessage(), failure);
         }
     }
 
     @Override
     public void close() {
+        removals.forEach(future -> future.completeExceptionally(new IllegalStateException("NOT_LOADED")));
         HandlerList.unregisterAll(this);
         HandlerList.unregisterAll(events);
         attributes.release(null);

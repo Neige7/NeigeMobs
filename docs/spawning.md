@@ -59,6 +59,7 @@ guide:post: # 哨位 ID。
 - 固定点和区域点默认 `activation: nearby`，玩家半径 `player-radius` 默认 24 格。`always` 可以在无人时尝试，`manual` 只接受请求。自动间隔 `interval` 默认 100 刻，`batch` 默认 1，最多 8。不会主动加载区块。
 - 技能 `activate-spawner` 请求一批，跳过自动调度的玩家门槛，仍受启用状态、容量、冷却和落点限制。首个失败即停止，保留已成功的怪物。`set-spawner-active` 用 `params.spawner` 和布尔 `params.value` 临时启停，成功重载或重启后恢复配置值。
 - 同世界相同 `group` 共享 `capacity`，各点须声明相同容量。每只占 `cost`，默认 1。省略分组时使用点位 ID。`reserved + live + waiting` 为已占用的兵力。卸载保留名额，恢复不重复扣费，确认死亡才启动原点位的冷却。备份世界时一并备份 `deaths.sqlite`。
+- [管理清除](getting-started.md)释放匹配的占位，不计入遭遇击杀。1.1.0 之前的占位没有保存实际抽中的类型，按类型清除时，这些旧占位要等对应实体首次加载才能释放。按 UUID 或全服清除可直接释放。
 
 ## 核算出生等级
 

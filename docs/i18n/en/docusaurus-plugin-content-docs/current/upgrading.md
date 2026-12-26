@@ -15,7 +15,7 @@ Have players disconnect. If you use a proxy, stop accepting connections. Shut do
 | Include | Why it matters |
 | --- | --- |
 | Original backend, proxy and client JARs and configuration | Restore the same plugin, protocol and resource set during rollback. |
-| Every backend’s complete worlds and `plugins/NeigeMobs/` directory | Worlds hold mobs, phases and persistent mob variables. The `deaths.sqlite` file tracks confirmed deaths and spawner occupancy. The `variables.sqlite` file holds local variables. Include any SQLite sidecar files and `version.txt`. |
+| Every backend’s complete worlds and `plugins/NeigeMobs/` directory | Worlds hold mobs, their generation, phases and persistent mob variables. The `deaths.sqlite` file tracks confirmed deaths, individual UUID removals, global and per-type generations, and spawner occupancy. The `variables.sqlite` file holds local variables. Include any SQLite sidecar files and `version.txt`. |
 | Player data in MySQL and the stable identities of the backends | Preserve the mapping between player UUIDs, backend partitions and shared values. Coordinate shared progress restoration across backends. |
 | NeigeItems definitions and optional NeigeEngine resources | Keep the same item and model IDs linked to the correct content. |
 

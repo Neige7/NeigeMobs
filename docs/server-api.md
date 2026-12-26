@@ -85,6 +85,20 @@ params:
 | 校验和重载 | `nm.getDefinitions().check("condition", "hurt", yaml)` 检查单个片段。`nm.reloadDefinitions()` 返回 `CompletableFuture<JsonObject>`，完成后检查 `status`、`applied` 与 `active-revision`。已有重载时会返回 `BUSY`。不要阻塞区域线程等待完成 |
 | 客户端 | `nm.hasClient(player)` 查询本次连接握手，`nm.getLinks().isViewReady(player)` 查询状态同步。模型和动画由 [NeigeEngine](client-effects.md) 单独处理 |
 
+## 清除怪物
+
+附属先校验调用者权限。以下三个调用各自独立，均返回 `CompletableFuture<Integer>`，可以跨区域发起，无需持有 Bukkit 实体。
+
+| 目标 | 调用 |
+| --- | --- |
+| 单个 UUID | `nm.getMobs().kill(uuid)` |
+| NM 定义 ID | `nm.getMobs().killType("ruins:sentry")` |
+| 本后端全部 NM 怪物 | `nm.getMobs().killAll()` |
+
+成功完成时，清除标记已提交，已加载的目标已交给各自的实体调度器。返回值是新标记的已加载目标数，实际移除会分批执行。存储或调度失败时 future 异常完成。类型格式无效会直接抛出 `IllegalArgumentException`。无需等待区块加载，也不要在区域线程上阻塞等待 future。
+
+需要保留新一批怪物时，在成功回调中调度到生成位置的区域，再调用 `spawn`。清除范围和刷怪点行为见[清除命令](getting-started.md)。备份和回退时保持世界与 `deaths.sqlite` 一致。
+
 ## 自定义 AI、导航与属性
 
 这些注册表都从 `nm.getMobs()` 取得。用已启用的插件实例注册，保存返回的 `AutoCloseable`，在不再需要时关闭并处理关闭异常。NeigeMobs 也会在收到附属停用事件时释放相关注册。重新启用后重新注册。

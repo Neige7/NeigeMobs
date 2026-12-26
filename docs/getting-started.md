@@ -38,4 +38,16 @@
 
 站在空旷处，让哨狼从高于 20 点生命降到 20 点或更低，保持存活。第一次跨线会发出预警并增加 4 点吸收。继续攻击不会重复获得护盾。[哨狼](../server-plugin/src/main/resources/mobs/sentry.yml)调用[独立技能](../server-plugin/src/main/resources/skills/last-stand.yml)。已有数据目录可能不含这些示例，可直接按[第一只怪物](first-mob.md)添加自己的定义。
 
-三个权限默认授予管理员。`neigemobs.status` 查询状态，`neigemobs.spawn` 允许在本人位置生成，`neigemobs.admin` 管理检查、查询、预演和重载。出现 `UNKNOWN_MOB` 或没有活动版本时，先看[排查步骤](troubleshooting.md)。要从源码构建，请看[源码指南](source-guide.md)。
+四个权限默认授予管理员。`neigemobs.status` 查询状态，`neigemobs.spawn` 允许在本人位置生成，`neigemobs.admin` 管理检查、查询、预演和重载，`neigemobs.kill` 单独控制清除。出现 `UNKNOWN_MOB` 或没有活动版本时，先看[排查步骤](troubleshooting.md)。要从源码构建，请看[源码指南](source-guide.md)。
+
+## 清除怪物
+
+玩家和控制台均可使用。清除覆盖当前后端的全部世界，包含已卸载的怪物。先在副本验证范围，清除后无法通过重载撤销。
+
+| 目标 | 命令 |
+| --- | --- |
+| 一只怪物 | `/neigemobs kill <UUID>`，使用 `spawn` 返回的完整 UUID |
+| 一个定义 | `/neigemobs kill ruins:sentry`，不影响共用同一原版物种的其他定义 |
+| 本后端所有 NM 怪物 | `/neigemobs killall` |
+
+回执 `matched-active` 只统计本次新标记的已加载目标。即使为 0，完整 UUID 或格式正确的定义 ID 仍会写入清除记录，已删除配置的类型也能清理。已加载的目标分批移除，未加载的目标在下次进入世界时移除，不强制加载区块。清除不会触发死亡技能、奖励或死亡冷却，不会关闭刷怪点。要阻止补刷，请先停用相关点位。附属调用见[服务端 API](server-api.md)。

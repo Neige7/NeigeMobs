@@ -45,7 +45,8 @@ public final class SpawnService implements Listener, AutoCloseable {
     private record Due(long tick, @NonNull String id) {}
     public record Result(@NonNull String reason, @Nullable UUID entity) {}
     private final @NonNull NeigeMobsPlugin plugin;
-    private final @NonNull SpawnLedger ledger;
+    @Getter(lombok.AccessLevel.PACKAGE) private final @NonNull SpawnLedger ledger;
+    @Getter(lombok.AccessLevel.PACKAGE) private final @NonNull ActiveMobs activeMobs;
     @Getter private final @NonNull Encounters encounters;
     private final @NonNull ScheduledTask clock;
     private final @NonNull Set<String> queued = new HashSet<>();
@@ -71,6 +72,7 @@ public final class SpawnService implements Listener, AutoCloseable {
     public SpawnService(@NonNull NeigeMobsPlugin plugin) throws SQLException {
         this.plugin = plugin;
         ledger = new SpawnLedger(plugin.getDataFolder().toPath());
+        activeMobs = new ActiveMobs(ledger);
         encounters = new Encounters(plugin, this, ledger);
         Bukkit.getPluginManager().registerEvents(this, plugin);
         clock = Bukkit.getGlobalRegionScheduler().runAtFixedRate(plugin, task -> advance(), 1, 1);
@@ -367,7 +369,10 @@ public final class SpawnService implements Listener, AutoCloseable {
                 }
                 mob.spawnPoint(slot.point());
                 if (chain.size() > 1) mob.spawnerChain(chain);
-                reservation.confirm(entity.getUniqueId());
+                if (!reservation.confirm(mob.getSnapshot())) {
+                    entity.remove();
+                    return failed(id, "CANCELLED");
+                }
             } catch (SQLException | RuntimeException failure) {
                 entity.remove();
                 throw failure;
@@ -496,6 +501,7 @@ public final class SpawnService implements Listener, AutoCloseable {
     public void close() throws SQLException {
         clock.cancel();
         encounters.close();
+        activeMobs.clear();
         HandlerList.unregisterAll(this);
         ledger.close();
     }

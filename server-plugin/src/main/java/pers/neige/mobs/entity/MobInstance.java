@@ -238,7 +238,10 @@ public final class MobInstance {
             stance = data.getOrDefault(STANCE_KEY, PersistentDataType.STRING, "default");
             lastSignal = data.get(LAST_SIGNAL_KEY, PersistentDataType.STRING);
         } else {
-            snapshot = snapshot.withLevel(spawnLevel == null ? definition.number("level") : spawnLevel);
+            val type = snapshot.getType();
+            snapshot = new MobSnapshot(snapshot.getUuid(), type, snapshot.getPhase(),
+                    spawnLevel == null ? definition.number("level") : spawnLevel,
+                    NeigeMobsPlugin.getInstance().getMobs().getSpawners().getLedger().generation(type));
             save();
         }
         val storedFaction = restored ? entity.getPersistentDataContainer().get(FACTION_KEY, PersistentDataType.STRING) : null;

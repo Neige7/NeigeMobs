@@ -11,8 +11,9 @@ class MobSnapshotTest {
     @Test
     void roundTripKeepsOwnerPhaseAndLevel() {
         val id = UUID.randomUUID();
-        val first = new MobSnapshot(id, "ruins:guardian", 1, 3.5);
-        val next = first.withPhase(2);
+        val first = new MobSnapshot(id, "ruins:guardian", 1, 3.5, UUID.randomUUID());
+        val next = first.withPhase(2).withLevel(4);
+        assertEquals(first.getGeneration(), next.getGeneration());
         assertEquals(next, MobSnapshot.decode(id, next.encode()));
         assertEquals(1, first.getPhase());
         assertEquals(3.5, first.getLevel());
@@ -48,5 +49,19 @@ class MobSnapshotTest {
         val restored = MobSnapshot.decode(id, bytes);
         assertEquals(3, restored.getPhase());
         assertEquals(1.0, restored.getLevel());
+        assertEquals(MobSnapshot.INITIAL_GENERATION, restored.getGeneration());
+    }
+
+    @Test
+    void readsVersionTwoBeforeAnyRemoval() {
+        val id = UUID.randomUUID();
+        val type = "ruins:sentry".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        val data = java.nio.ByteBuffer.allocate(36 + type.length);
+        data.putInt(2).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits());
+        data.putInt(2).putDouble(3.5).put(type);
+        val crc = new java.util.zip.CRC32();
+        crc.update(data.array(), 0, data.position());
+        data.putInt((int) crc.getValue());
+        assertEquals(new MobSnapshot(id, "ruins:sentry", 2, 3.5), MobSnapshot.decode(id, data.array()));
     }
 }

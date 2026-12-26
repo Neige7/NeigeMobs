@@ -14,3 +14,11 @@ forge-channel:
   summary: "修复 1.20.1 客户端在 Forge 47.3.0 上启动失败的问题。请更新客户端 Mod，无需手动迁移。"
   # 仅提示版本信息，无需导出迁移指导。
   critical: false
+# 增加按 UUID、类型和全服清除怪物的能力。
+mob-removal:
+  # 本条提示对应的发布版本。
+  version: "1.1.0"
+  # 旧存档自动兼容，回退需要同批备份。
+  summary: "新增 kill 和 killall，权限 neigemobs.kill。无需手动迁移。请将世界与 deaths.sqlite 一起备份和还原。"
+  # 仅提示版本信息，无需导出迁移指导。
+  critical: false

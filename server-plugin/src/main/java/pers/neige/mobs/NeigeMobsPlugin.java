@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.logging.Level;
 import lombok.Getter;
 import lombok.NonNull;
 import lombok.val;
@@ -166,9 +167,54 @@ public final class NeigeMobsPlugin extends JavaPlugin implements Listener {
         sender.sendMessage(report.toString());
     }
 
+    private void replyLater(@NonNull CommandSender sender, @NonNull JsonObject report) {
+        if (!isEnabled()) return;
+        if (sender instanceof Player player) {
+            player.getScheduler().run(this, task -> reply(player, report), null);
+        } else getServer().getGlobalRegionScheduler().execute(this, () -> reply(sender, report));
+    }
+
+    private boolean kill(@NonNull CommandSender sender, @NonNull String[] args) {
+        if (!sender.hasPermission("neigemobs.kill")) {
+            sender.sendMessage("{\"error\":\"PERMISSION_REQUIRED\"}");
+            return true;
+        }
+        val all = args[0].equalsIgnoreCase("killall");
+        if (args.length != (all ? 1 : 2)) return false;
+        CompletableFuture<Integer> result;
+        try {
+            if (all) result = mobs.killAll();
+            else if (args[1].contains(":")) result = mobs.killType(args[1]);
+            else {
+                val id = UUID.fromString(args[1]);
+                if (!id.toString().equalsIgnoreCase(args[1])) throw new IllegalArgumentException();
+                result = mobs.kill(id);
+            }
+        } catch (IllegalArgumentException error) {
+            reply(sender, DefinitionStore.failure("INVALID_TARGET", "请提供完整 UUID 或命名空间怪物 ID"));
+            return true;
+        }
+        result.whenComplete((count, failure) -> {
+            if (failure != null) {
+                getLogger().log(Level.SEVERE, "清除怪物失败", failure);
+                replyLater(sender, DefinitionStore.failure("KILL_FAILED", "请检查服务端日志"));
+                return;
+            }
+            val report = new JsonObject();
+            report.addProperty("status", "passed");
+            report.addProperty("target", all ? "all" : args[1]);
+            report.addProperty("matched-active", count);
+            replyLater(sender, report);
+        });
+        return true;
+    }
+
     @Override
     public boolean onCommand(@NonNull CommandSender sender, @NonNull Command command,
                              @NonNull String label, @NonNull String[] args) {
+        if (args.length > 0 && (args[0].equalsIgnoreCase("kill") || args[0].equalsIgnoreCase("killall"))) {
+            return kill(sender, args);
+        }
         if (args.length > 0 && List.of("describe", "check", "preview", "reload", "spawner").contains(args[0])) {
             if (!sender.hasPermission("neigemobs.admin")) {
                 sender.sendMessage("{\"error\":\"PERMISSION_REQUIRED\"}");
@@ -187,12 +233,7 @@ public final class NeigeMobsPlugin extends JavaPlugin implements Listener {
                 } else if (args[0].equals("preview") && args.length == 3) {
                     report = getDefinitions().preview(args[1], args[2]);
                 } else if (args[0].equals("reload") && args.length == 1) {
-                    reloadDefinitions().thenAccept(result -> {
-                        if (!isEnabled()) return;
-                        if (sender instanceof Player player) {
-                            player.getScheduler().run(this, task -> reply(player, result), null);
-                        } else getServer().getGlobalRegionScheduler().execute(this, () -> reply(sender, result));
-                    });
+                    reloadDefinitions().thenAccept(result -> replyLater(sender, result));
                     return true;
                 } else return false;
             } catch (IOException | RuntimeException e) {
@@ -248,9 +289,11 @@ public final class NeigeMobsPlugin extends JavaPlugin implements Listener {
             val commands = new java.util.ArrayList<String>();
             if (sender.hasPermission("neigemobs.status")) commands.add("status");
             if (sender.hasPermission("neigemobs.spawn")) commands.add("spawn");
+            if (sender.hasPermission("neigemobs.kill")) commands.addAll(List.of("kill", "killall"));
             if (sender.hasPermission("neigemobs.admin")) commands.addAll(List.of("describe", "check", "preview", "reload", "spawner"));
             options = commands;
-        } else if (args[0].equals("spawn") && args.length == 2 && sender.hasPermission("neigemobs.spawn")) {
+        } else if (args.length == 2 && (args[0].equals("spawn") && sender.hasPermission("neigemobs.spawn")
+                || args[0].equalsIgnoreCase("kill") && sender.hasPermission("neigemobs.kill"))) {
             val active = getDefinitions().getActive();
             if (active != null) options = active.getMobs().keySet().stream().sorted().toList();
         } else if (sender.hasPermission("neigemobs.admin")) {

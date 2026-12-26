@@ -55,6 +55,13 @@ public final class Encounters {
         this.ledger = ledger;
         ledger.tracking().forEach((key, value) -> {
             val state = JSON.fromJson(value, Progress.class);
+            // 占位释放已提交、遭遇进度尚未保存时中断，重启后不能继续等待旧成员。
+            boolean changed = state.normal.removeIf(id -> ledger.slot(id) == null);
+            if (state.elite != null && ledger.slot(state.elite) == null) {
+                state.elite = null;
+                changed = true;
+            }
+            if (changed) save(key, state);
             state.normal.forEach(member -> owners.put(member, key));
             if (state.elite != null) owners.put(state.elite, key);
         });
@@ -149,6 +156,21 @@ public final class Encounters {
         submit(key, state);
     }
 
+    // 管理清除不累计击杀，也不主动补怪。同一场遭遇只读写一次。
+    synchronized void cleared(@NonNull List<UUID> released, boolean all) {
+        if (closed || owners.isEmpty()) return;
+        val ids = all ? owners.keySet().stream().filter(id -> ledger.slot(id) == null).toList() : released;
+        val changes = new HashMap<String, Progress>();
+        for (val id : ids) {
+            val key = owners.remove(id);
+            if (key == null) continue;
+            val state = changes.computeIfAbsent(key, this::read);
+            if (id.equals(state.elite)) state.elite = null;
+            else state.normal.remove(id);
+        }
+        changes.forEach(this::save);
+    }
+
     private @Nullable Next next(@NonNull Rule rule, @NonNull Progress state) {
         if (state.finished) return null;
         if (state.ambush && rule.getParams().containsKey("ambush")) return new Next("ambush", rule.text("ambush"));
@@ -228,7 +250,7 @@ public final class Encounters {
                 val state = read(key);
                 state.last = result.reason();
                 val id = result.entity();
-                if (id == null) {
+                if (id == null || ledger.slot(id) == null) {
                     save(key, state);
                     return;
                 }

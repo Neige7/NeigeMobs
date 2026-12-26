@@ -11,7 +11,7 @@ import java.util.UUID;
 import lombok.NonNull;
 import lombok.val;
 
-/** 世界保存前进程退出时，旧实体记录可能还在。只记录已经死亡的 UUID。 */
+/** 世界保存前进程退出时，旧实体记录可能还在。记录已死亡或被单独清除的 UUID。 */
 final class DeathLedger implements AutoCloseable {
     private final @NonNull Connection database;
     private final @NonNull PreparedStatement record;

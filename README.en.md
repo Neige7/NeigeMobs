@@ -1,4 +1,4 @@
-# NeigeMobs 1.3.0
+# NeigeMobs 1.3.1
 
 [简体中文](README.md) · **English**
 
@@ -12,6 +12,8 @@
 | Mobs and spawning | [Types](docs/i18n/en/docusaurus-plugin-content-docs/current/mob-types.md) · [Stats and levels](docs/i18n/en/docusaurus-plugin-content-docs/current/attributes-and-levels.md) · [AI goals](docs/i18n/en/docusaurus-plugin-content-docs/current/ai-goals.md) · [Bosses and minions](docs/i18n/en/docusaurus-plugin-content-docs/current/bosses.md) · [Spawners](docs/i18n/en/docusaurus-plugin-content-docs/current/spawning.md) · [Equipment and loot](docs/i18n/en/docusaurus-plugin-content-docs/current/loot.md) |
 | Skills and combat | [Skills](docs/i18n/en/docusaurus-plugin-content-docs/current/skill-system.md) · [Combat events](docs/i18n/en/docusaurus-plugin-content-docs/current/combat-events.md) · [Conditions and targets](docs/i18n/en/docusaurus-plugin-content-docs/current/conditions-and-targets.md) · [State and variables](docs/i18n/en/docusaurus-plugin-content-docs/current/state-and-variables.md) · [JavaScript](docs/i18n/en/docusaurus-plugin-content-docs/current/javascript.md) · [Client effects](docs/i18n/en/docusaurus-plugin-content-docs/current/client-effects.md) |
 | Development | [Server API](docs/i18n/en/docusaurus-plugin-content-docs/current/server-api.md) · [Upgrades](docs/i18n/en/docusaurus-plugin-content-docs/current/upgrading.md) · [Troubleshooting](docs/i18n/en/docusaurus-plugin-content-docs/current/troubleshooting.md) · [Source and builds](docs/i18n/en/docusaurus-plugin-content-docs/current/source-guide.md) |
+
+In 1.3.1, builds, tests and offline tools use Nashorn 15.11.10, matching NeigeItems 1.22.3. The full NeigeItems plugin supplies the engine on the server. [No manual migration is required](docs/i18n/en/migrations/1.3.1.md).
 
 1.3.0 adds a [Java API and Bukkit events](docs/i18n/en/docusaurus-plugin-content-docs/current/server-api.md). Use `getApi()` for lookups, spawning and owner-thread tasks. Add-ons can intercept combat and skills and track committed deaths by operation UUID. Existing service access remains available. [No manual migration is required](docs/i18n/en/migrations/1.3.0.md).
 
@@ -64,8 +66,8 @@ Thanks also to everyone who shares feedback, reproduction steps and configuratio
 
 ## Development
 
-- Use JDK 25 and the repository’s Gradle Wrapper. Follow the [source guide](docs/i18n/en/docusaurus-plugin-content-docs/current/source-guide.md) to prepare the game libraries, then run `bash gradlew buildBoth` or `gradlew.bat buildBoth` on Windows. Each module writes JARs to its own `build/libs/` directory.
-- Gradle resolves the NeigeItems API from Maven. The [preparation script](.github/scripts/prepare-platforms.py) fetches both NeigeEngine builds. The repository provides MySQLSaferModified and a relocated Nashorn JAR in `libs/`. Only compilation, tests and offline tools use this Nashorn JAR. The five packages and release attachments exclude it. At runtime, NeigeMobs uses the engine bundled with NeigeItems. For add-ons, see the [server API](docs/i18n/en/docusaurus-plugin-content-docs/current/server-api.md).
+- Follow the [source guide](docs/i18n/en/docusaurus-plugin-content-docs/current/source-guide.md) to prepare the game libraries and install the Nashorn 15.11.10 fork with its POM in local Maven. Use JDK 25 to run `bash gradlew buildBoth` or `gradlew.bat buildBoth` on Windows. Each module writes JARs to its own `build/libs/` directory.
+- Gradle resolves the NeigeItems API from Maven. The [preparation script](.github/scripts/prepare-platforms.py) fetches both NeigeEngine builds. The repository provides MySQLSaferModified in `libs/`. Only compilation, tests and offline tools use the Nashorn JAR that Shadow relocates during the build. The five packages and release attachments exclude it. At runtime, NeigeMobs uses the engine bundled with NeigeItems. For add-ons, see the [server API](docs/i18n/en/docusaurus-plugin-content-docs/current/server-api.md).
 - In `docs/`, run `npm ci`. Preview English with `npm start -- --locale en` or Chinese with `npm start`. Run `npm run build` for both languages.
 
 ## GitHub Actions

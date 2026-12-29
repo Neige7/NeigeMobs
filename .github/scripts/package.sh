@@ -10,7 +10,7 @@ mc=$(sed -n 's/^minecraft_version=//p' gradle.properties | tr -d '\r')
 package_jar() {
   local jar="$1-$version.jar"
   unzip -tq "$jar"
-  if unzip -Z1 "$jar" | grep -Ei '(^|/)(pers/neige/neigeitems/libs/(nashorn|asm7)/|[^/]*nashorn[^/]*\.jar$)' >/dev/null; then
+  if unzip -Z1 "$jar" | grep -Ei '(^|/)(pers/neige/neigeitems/libs/(nashorn|asm7|asm9)/|org/openjdk/nashorn/|org/objectweb/asm/|[^/]*nashorn[^/]*\.jar$)' >/dev/null; then
     echo "Unexpected bundled Nashorn in $jar" >&2
     exit 1
   fi

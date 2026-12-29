@@ -13,7 +13,7 @@
 
 每个后端的 `plugins/` 都要放以下三个插件。已有前置时核对版本，避免同一插件放两份。
 
-- **[NeigeItems](https://github.com/Neige7/NeigeItems-Kotlin/releases)** 提供物品定义与生成。另行下载支持当前游戏版本的完整插件，首版编译使用 1.22.2。
+- **[NeigeItems](https://github.com/Neige7/NeigeItems-Kotlin/releases)** 提供物品定义、生成和服务端脚本引擎。请下载适配当前游戏版本的完整插件。1.22.3 内置的改版 Nashorn 15.11.10 与离线预演一致，无需另装脚本引擎。
 - **MySQLSaferModified** 提供数据库连接、玩家锁和保存服务。两版均可用本次发行随附的 `MySQLSaferModified-1.2.7.jar`。
 - **NeigeMobs** 选择文件名含当前游戏版本和 `ServerPlugin` 的 JAR。
 

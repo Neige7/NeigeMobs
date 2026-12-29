@@ -23,6 +23,21 @@
 
 安装 JDK 25、JDK 17 和 Python 3.10 或更新版本。将 `JAVA_HOME` 指向 JDK 25，`JAVA_HOME_17_X64` 指向 JDK 17。项目 Wrapper 使用 JDK 25，`common` 和两个 `-1201` 模块以 Java 17 为目标。准备 Forge 开发依赖时，脚本另用 JDK 17 运行 Forge MDK 自带的 Wrapper。
 
+首次构建前，在仓库根目录用 JDK 21、Git、Ant 和 Maven 构建与 NeigeItems 1.22.3 相同的[改版 Nashorn](https://github.com/Neige7/nashorn/tree/f6ab51eee21cd3ebee41027669feb932d2749e3a)。安装时保留 POM 中的 ASM 9.11.1 依赖。已安装同一版本时可跳过此步。
+
+```bash
+git clone https://github.com/Neige7/nashorn.git build/nashorn-source
+(
+  cd build/nashorn-source
+  git checkout --detach f6ab51eee21cd3ebee41027669feb932d2749e3a
+  ant -f make/nashorn/build.xml artifacts
+  artifact=build/nashorn/artifacts/nashorn-core-15.11.10
+  mvn -B install:install-file -Dfile="$artifact.jar" -DpomFile="$artifact.pom"
+)
+```
+
+切回 JDK 25 后构建。根任务 `relocateNashorn` 用 Shadow 将 Nashorn 和 ASM 重定位到 NeigeItems 的包名，供两版编译、单元测试和 `mobTool` 使用。
+
 在仓库根执行。Windows 的项目构建命令可改为 `.\gradlew.bat --no-daemon --max-workers=2 buildBoth`。若 Python 命令名为 `python`，相应替换 `python3`。
 
 ```bash
@@ -52,7 +67,7 @@ platforms/
     compile/renamer.jar
 ```
 
-Gradle 从 Maven 解析 NeigeItems API，从仓库 `libs/` 读取 MySQLSaferModified 和 `relocated-nashorn-15.4.jar`。这份 Nashorn 使用 NeigeItems 的重定位包名，供编译、单元测试和离线工具使用。五个 NeigeMobs 安装包及发行附件均不包含它。NeigeEngine 在编译时需要，运行时可选。
+Gradle 从 Maven 解析 NeigeItems API，从仓库 `libs/` 读取 MySQLSaferModified。五个 NeigeMobs 安装包及发行附件均不包含 Nashorn 或 ASM。NeigeEngine 在编译时需要，运行时可选。
 
 部署时把完整的 NeigeItems 和 MySQLSaferModified 放进后端 `plugins/`。服务端直接使用 NeigeItems 自带的 Nashorn，无需单独安装脚本引擎。依赖配置见 `gradle/server-dependencies.gradle`。
 

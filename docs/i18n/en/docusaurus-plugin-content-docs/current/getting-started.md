@@ -13,7 +13,7 @@ Use **Assets** on [GitHub Releases](https://github.com/Neige7/NeigeMobs/releases
 
 Every backend needs three plugins in `plugins/`. Check existing dependencies first so each plugin has a single copy.
 
-- **[NeigeItems](https://github.com/Neige7/NeigeItems-Kotlin/releases)** defines and creates items. Obtain the full plugin for your Minecraft version separately. The initial release was built against 1.22.2.
+- **[NeigeItems](https://github.com/Neige7/NeigeItems-Kotlin/releases)** defines and creates items and supplies the server script engine. Download the full plugin for your Minecraft version. Version 1.22.3 bundles the same Nashorn 15.11.10 fork as the offline preview tool. No separate installation of Nashorn is required.
 - **MySQLSaferModified** manages database connections, player locks and persistence. Both versions can use `MySQLSaferModified-1.2.7.jar` from the release.
 - **NeigeMobs** uses the JAR marked `ServerPlugin` for your Minecraft version.
 

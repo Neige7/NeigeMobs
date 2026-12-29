@@ -1,4 +1,4 @@
-# NeigeMobs 1.3.0
+# NeigeMobs 1.3.1
 
 **简体中文** · [English](README.en.md)
 
@@ -12,6 +12,8 @@
 | 生物与刷新 | [生物类型](docs/mob-types.md) · [属性与等级](docs/attributes-and-levels.md) · [AI 目标](docs/ai-goals.md) · [首领与随从](docs/bosses.md) · [刷怪点](docs/spawning.md) · [装备与掉落](docs/loot.md) |
 | 技能与战斗 | [技能系统](docs/skill-system.md) · [战斗事件](docs/combat-events.md) · [条件与目标](docs/conditions-and-targets.md) · [状态与变量](docs/state-and-variables.md) · [JavaScript](docs/javascript.md) · [客户端表现](docs/client-effects.md) |
 | 开发与维护 | [服务端 API](docs/server-api.md) · [升级与回退](docs/upgrading.md) · [排障](docs/troubleshooting.md) · [源码与构建](docs/source-guide.md) |
+
+1.3.1 的编译、测试和离线工具使用与 NeigeItems 1.22.3 相同的 Nashorn 15.11.10。后端由 NeigeItems 完整插件提供脚本引擎，[无需手动迁移](server-plugin/src/main/resources/migrations/1.3.1.md)。
 
 1.3.0 为附属提供 [Java API 和 Bukkit 事件](docs/server-api.md)。用 `getApi()` 查找、生成和调度怪物，干预战斗和技能，按死亡操作 UUID 处理已提交的结算。保留既有服务入口，[无需手动迁移](server-plugin/src/main/resources/migrations/1.3.0.md)。
 
@@ -64,8 +66,8 @@
 
 ## 开发
 
-- 使用 JDK 25 和仓库内的 Gradle Wrapper。按[源码指南](docs/source-guide.md)准备游戏编译库后，执行 `bash gradlew buildBoth`，Windows 使用 `gradlew.bat buildBoth`。各模块的 JAR 位于对应的 `build/libs/` 目录。
-- Gradle 从 Maven 获取 NeigeItems API，[依赖准备脚本](.github/scripts/prepare-platforms.py)获取两版 NeigeEngine。仓库 `libs/` 提供 MySQLSaferModified 和重定位后的 Nashorn。Nashorn 仅供编译、单测与离线工具使用，五个成品和发行附件均不附带。运行时直接使用 NeigeItems 自带的 Nashorn。附属开发见[服务端 API](docs/server-api.md)。
+- 按[源码指南](docs/source-guide.md)准备游戏编译库，将改版 Nashorn 15.11.10 和 POM 安装到本地 Maven。用 JDK 25 执行 `bash gradlew buildBoth`，Windows 使用 `gradlew.bat buildBoth`。各模块的 JAR 位于对应的 `build/libs/` 目录。
+- Gradle 从 Maven 获取 NeigeItems API，[依赖准备脚本](.github/scripts/prepare-platforms.py)获取两版 NeigeEngine。仓库 `libs/` 提供 MySQLSaferModified。构建时重定位的 Nashorn 仅供编译、单测与离线工具使用，五个成品和发行附件均不附带。运行时直接使用 NeigeItems 自带的 Nashorn。附属开发见[服务端 API](docs/server-api.md)。
 - 在 `docs/` 下执行 `npm ci`，用 `npm start` 预览中文，`npm start -- --locale en` 预览英文，`npm run build` 一次构建两种语言。
 
 ## GitHub 自动构建

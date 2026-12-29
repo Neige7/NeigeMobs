@@ -3,9 +3,9 @@ def legacy = project.name == 'server-1201'
 def mc = legacy ? '1.20.1' : minecraft_version
 def paper = legacy ? new File(rootProject.legacy_root, 'paper') : new File(rootProject.modern_root, 'paper-resource-server')
 def serverJar = new File(paper, "versions/${mc}/paper-${mc}.jar")
-def items = 'pers.neige.neigeitems:NeigeItems:1.22.2'
+def items = 'pers.neige.neigeitems:NeigeItems:1.22.3'
 // 编译、单测和离线工具使用与 NeigeItems 正式包一致的重定位类，实服由 NeigeItems 提供。
-def nashorn = rootProject.file('libs/relocated-nashorn-15.4.jar')
+def nashorn = rootProject.tasks.named('relocateNashorn')
 def storage = rootProject.file('libs/MySQLSaferModified-1.2.7.jar')
 def engine = new File(paper, 'plugins/NeigeEngine.jar')
 apply from: rootProject.file('gradle/mob-types.gradle')
@@ -44,7 +44,7 @@ tasks.register('mobTool', JavaExec) {
 
 tasks.named('compileJava') {
     doFirst {
-        [serverJar, nashorn, storage, engine].each { lib ->
+        [serverJar, storage, engine].each { lib ->
             if (!lib.isFile()) throw new GradleException("缺少编译依赖 ${lib}，请检查 -Pplatform_root。")
         }
     }

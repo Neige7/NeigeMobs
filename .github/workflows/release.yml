@@ -31,6 +31,30 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: 使用与 NeigeItems 相同的 Java 21 构建 Nashorn
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          # JDK 发行版。
+          distribution: temurin
+          # 编译改版 Nashorn 的 JDK 版本。
+          java-version: '21'
+      - name: 检出与 NeigeItems 一致的改版 Nashorn
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          # 支持重定位的 Nashorn 源码。
+          repository: Neige7/nashorn
+          # 对应 nashorn-core 15.11.10。
+          ref: f6ab51eee21cd3ebee41027669feb932d2749e3a
+          # 构建依赖与项目源文件分开。
+          path: build/nashorn-source
+          # 检出后不保留凭据。
+          persist-credentials: false
+      - name: 构建 Nashorn 并将 JAR 和 ASM 依赖声明安装到本地 Maven
+        working-directory: build/nashorn-source
+        run: |
+          ant -f make/nashorn/build.xml artifacts
+          artifact=build/nashorn/artifacts/nashorn-core-15.11.10
+          mvn -B install:install-file -Dfile="$artifact.jar" -DpomFile="$artifact.pom"
       - name: 安装插件构建所需的 Java 25
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:

@@ -2,6 +2,10 @@
 
 This process applies from [release 1.0.0](https://github.com/Neige7/NeigeMobs/blob/main/docs/i18n/en/migrations/1.0.0.md) onward. For a fresh installation see [Getting started](getting-started.md). Treat a plugin update and a Minecraft world migration as separate operations. When changing game versions, use a separate environment and port definitions as described in [Compatibility](compatibility-1201.md).
 
+## Script engine in 1.3.1
+
+[No manual migration is required](https://github.com/Neige7/NeigeMobs/blob/main/docs/i18n/en/migrations/1.3.1.md). Offline tools use Nashorn 15.11.10. Install the full NeigeItems 1.22.3 plugin to use the same engine on the backend. Restart, run `/neigemobs check` and trigger an existing JS skill to verify its targets and effects.
+
 ## Add-on API and events in 1.3.0
 
 No manual migration is required. Update the backend and restart. Existing add-ons can keep using `getMobs()`. When adopting the [new events](server-api.md), consolidate payouts that require a committed death in `NeigeMobDeathSettledEvent`. Verify normal death, cancellation and administrative removal on a test server. Remove add-ons requiring 1.3.0 before rolling back.

@@ -23,6 +23,21 @@ Read each module, class and member reference relative to `pers.neige.mobs`. For 
 
 Install JDK 25, JDK 17 and Python 3.10 or newer. Set `JAVA_HOME` to JDK 25 and `JAVA_HOME_17_X64` to JDK 17. The project Wrapper uses JDK 25. The `common` and two `-1201` modules target Java 17. During dependency preparation, the script runs the Forge MDK's own Wrapper with JDK 17.
 
+Before the first build, use JDK 21, Git, Ant and Maven to run these commands from the repository root. Use the same [Nashorn fork](https://github.com/Neige7/nashorn/tree/f6ab51eee21cd3ebee41027669feb932d2749e3a) as NeigeItems 1.22.3. Install the POM with the JAR to resolve ASM 9.11.1. Skip this step if the same version is already installed.
+
+```bash
+git clone https://github.com/Neige7/nashorn.git build/nashorn-source
+(
+  cd build/nashorn-source
+  git checkout --detach f6ab51eee21cd3ebee41027669feb932d2749e3a
+  ant -f make/nashorn/build.xml artifacts
+  artifact=build/nashorn/artifacts/nashorn-core-15.11.10
+  mvn -B install:install-file -Dfile="$artifact.jar" -DpomFile="$artifact.pom"
+)
+```
+
+Switch back to JDK 25 for Gradle. The root `relocateNashorn` task uses Shadow to relocate Nashorn and ASM to the NeigeItems packages for compilation, unit tests and `mobTool` on both platforms.
+
 Run from the repository root. On Windows the project build command can be `.\gradlew.bat --no-daemon --max-workers=2 buildBoth`. Use `python` if that is how your Python installation is named.
 
 ```bash
@@ -52,7 +67,7 @@ platforms/
     compile/renamer.jar
 ```
 
-Gradle resolves the NeigeItems API from Maven and reads MySQLSaferModified and `relocated-nashorn-15.4.jar` from the repository's `libs/` directory. This Nashorn JAR uses the relocated NeigeItems package names for compilation, unit tests and offline tools. The five NeigeMobs packages and release attachments exclude it. NeigeEngine is required for compilation and optional at runtime.
+Gradle resolves the NeigeItems API from Maven and reads MySQLSaferModified from the repository's `libs/` directory. The five NeigeMobs packages and release attachments exclude Nashorn and ASM. NeigeEngine is required for compilation and optional at runtime.
 
 Install the full NeigeItems plugin and MySQLSaferModified in the backend's `plugins/` directory. The server uses the Nashorn engine bundled with NeigeItems. No separate script engine installation is needed. See `gradle/server-dependencies.gradle` for the dependency declarations.
 

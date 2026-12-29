@@ -9,6 +9,8 @@
 
 ## 执行上下文
 
+- 编译、单测和 `mobTool` 通过根任务 `relocateNashorn` 使用改版 Nashorn 15.11.10。先按[构建说明](../../../../docs/source-guide.md)安装 JAR 和 POM。实服从 NeigeItems 完整插件加载同包名的类，用 1.22.3 对齐版本。检查两版服务端和离线预演，发行包不得嵌入 Nashorn 或 ASM。
+
 - [NI Evaluator](../../../../docs/state-and-variables.md#evaluator) 查 `server-plugin:definition.DynamicValue#compile`、`server-plugin:definition.DynamicValue#context` 和 `server-plugin:definition.DefinitionCompiler#dynamicNumber`。怪物等级写 `<level>` 或 `js: global.level`，`level()` 是 NI 的玩家函数。显式输入用 `<input-名字>` 或 `global.inputs.get("名字")`，在 JS 节点中通过 `type: evaluator` 输入向 `ctx.read` 提供标量。只用可信配置，检查 `full-java-access` 清单，离线预演不执行 NI 求值。
 - `choose` 子动作把 `weight` 写在 `type` 旁。需要按输入加权时，在这个子动作声明 `inputs`。按 `server-plugin:combat.HurtSkills#branch` 检查先判条件再算权重，选中后随机输入和脚本输入都只读取一次。
 - 从[配置配方](../../../../docs/recipes.md)和[JavaScript](../../../../docs/javascript.md)选最小例子。[四类 JS 节点](../../../../examples/api/mobs/guardian.yml)覆盖动作、条件、选择器和过滤器。默认 `mode: api` 使用表达式或立即调用函数。局部变量用 `const` 或 `let`。`inputs` 与 `params` 同级，先声明输入，再用 `ctx.read("stage")` 等字面量访问，考虑缺值。

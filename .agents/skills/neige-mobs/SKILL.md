@@ -3,9 +3,11 @@ name: neige-mobs
 description: 配置、开发和排查 NeigeMobs 怪物、AI、BOSS、技能、JS、刷新、掉落、可选客户端和附属 API。Use for NeigeMobs YAML, combat and scripting, server add-ons, source checks and bilingual guides on Paper/Folia 26.3 or Paper 1.20.1.
 ---
 
-# NeigeMobs 1.3.0
+# NeigeMobs 1.3.1
 
 ## English
+
+For 1.3.1, check the same [scripted skill](references/scripting.md) in `mobTool` and on a backend with the full NeigeItems 1.22.3 plugin. Both use Nashorn 15.11.10.
 
 For 1.3.0 add-ons use [getApi() and Bukkit events](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/server-api.md). Check the owner thread, cancellation and the difference between confirmed and committed deaths. The legacy services remain available.
 
@@ -31,6 +33,8 @@ Start with built-in YAML nodes. If they cannot express the requested behavior or
 Return file paths, an explicit replacement or insertion point, and checks for both activation and rejection. Distinguish static validation from a live run. To check this skill in a checkout, run `python -B .agents/skills/neige-mobs/scripts/check_sources.py` from the project root.
 
 ## 中文
+
+1.3.1 用 `mobTool` 和安装 NeigeItems 1.22.3 完整插件的后端分别验证同一项[脚本技能](references/scripting.md)，两边均使用 Nashorn 15.11.10。
 
 1.3.0 的附属从 [getApi() 和 Bukkit 事件](../../../docs/server-api.md) 接入。验证实体线程归属、取消、死亡确认和提交后的通知。保留原服务入口。
 

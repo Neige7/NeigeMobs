@@ -54,13 +54,13 @@ Thank you to our sponsors! Each donation helps us develop and maintain NeigeEngi
 | --- | ---: |
 | ki | CNY 2200 |
 | 11 | CNY 500 |
+| fake | CNY 138 |
 | 今夕 | CNY 100 |
 | 扎啤奶蛙 | CNY 100 |
 | 云 | CNY 100 |
 | 午夜 | CNY 100 |
 | 枕头 | CNY 100 |
 | 绝世嘉豪 | CNY 100 |
-| fake | CNY 50 |
 
 Thanks also to everyone who shares feedback, reproduction steps and configuration examples. If you find NeigeEngine, NeigeMobs or NeigeDungeon useful, you can [support Neige on Afdian](https://ifdian.net/a/Neige).
 

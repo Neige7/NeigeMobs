@@ -26,6 +26,8 @@ Run `/neigemobs status` and `/neigemobs check` on the affected backend. Record t
 | `YAML_SYNTAX`, `UNKNOWN_FIELD` | Check indentation and quotes on the previous line, then compare field placement. Correct `seletor` to `selector`, for example. |
 | `INVALID_ID`, `DUPLICATE_ID` | Use lowercase `namespace:name`. IDs within a category must be unique across subdirectories. Variable IDs allow 64 characters. Other definition IDs allow 128. |
 | `UNKNOWN_REFERENCE` | Check the referenced directory and exact ID. Every branch of `ctx.cast` must resolve to a skill. Keep backups outside definition directories. |
+| `EXTENSION_ARGUMENT` | The [skill extension](server-api.md#validate-skill-extension-arguments) rejected its argument. Check `params.argument` and the node's own `inputs`. A missing argument points to `params.id`. Add `argument` alongside `id`. |
+| `EXTENSION_VALIDATOR` | The validator failed or registration changed during validation. Check add-on versions, startup order and registration. Look for a validator that depends on services available only after enable. |
 | `EVENT_MISMATCH`, `NO_SELECTION` | Trace the calling event. The `spawn` event has no attacker. Select entities with `with-targets` before using `selected` in child actions. |
 | `CYCLIC_SKILL`, `CYCLIC_DROP_TABLE` | Break the reference leading back to a parent. Even unreachable JS branches are checked. |
 | `JS_CAST`, `JS_RESULT` | Review the [JS rules](javascript.md). Default actions can use `ctx.cast` with one literal skill ID. Conditions and filters must return booleans. Actions should return no value. |

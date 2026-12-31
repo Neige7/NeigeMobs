@@ -148,6 +148,67 @@ params:
 | `selector` | 用 `select(List<UUID>)` 返回至多 128 个上下文内的实体，或用 `position(x, y, z)` 返回坐标 |
 | `action` | 用 `submit(name, target, value)` 提交至多 64 个受支持的命令，例如 `context.submit("set-phase", context.getInput().get("caster").getAsString(), 2)`。该接口的值参数是 `Number`，不能直接提交字符串技能名 |
 
+## 校验技能扩展参数
+
+从 1.4.0 起，`SkillExtensions.Handler` 提供默认空实现 `default void validate(@Nullable String argument, @NonNull Set<String> inputs) {}`。`register` 和 `run` 的签名不变，上面的 lambda 仍可使用。`action`、`selector`、`condition` 和 `filter` 的 `extension` 节点支持此校验。`goal` 仍由 AI 目标接口处理。
+
+- `argument` 是 `params.argument` 的原文，省略时为 `null`。`inputs` 是当前节点声明的输入名的只读集合。校验时只检查格式和引用，不展开变量、不执行 `run`、不访问实体。实际值在执行时从 `context.getInput()` 读取。
+- 编译末尾检查外部引用时调用 `validate`。异步重载在负责发布的线程执行这一步，插件的 `reloadDefinitions()` 使用全局区域调度器。`DefinitionCompiler.checkNode` 在调用线程同步检查。校验可能早于附属的 `onEnable`，不要依赖启用后才有的状态。
+- 即使 `preview=false`，编译时也会校验已注册的处理器。预演仍不能执行该处理器。未注册的扩展标为 `unverified`，请在附属注册后重新检查。
+
+将以下方法加入上面的 `GatePlugin`，在首次编译前注册第二个条件。它要求参数指向本节点声明的一个输入，施法时才将输入值与当前阶段比较。已有的 `onDisable` 会一并注销两个条件。
+
+```java
+@Override
+public void onLoad() {
+    SkillExtensions.register(this, "condition", "ruins:phase-is",
+            "Compare the caster phase with a named input", false, new SkillExtensions.Handler() {
+        @Override
+        public void validate(String argument, java.util.Set<String> inputs) {
+            if (argument == null || !inputs.contains(argument))
+                throw new IllegalArgumentException("Expected an input name declared on this node");
+        }
+
+        @Override
+        public void run(SkillExtensions.Context context) {
+            var key = context.getArgument();
+            var data = context.getInput();
+            var fields = data.getAsJsonObject("inputs");
+            var expected = key == null || fields == null ? null : fields.get(key);
+            context.test(expected != null && expected.isJsonPrimitive()
+                    && expected.getAsJsonPrimitive().isNumber()
+                    && data.has("phase") && data.get("phase").isJsonPrimitive()
+                    && data.get("phase").getAsInt() == expected.getAsDouble());
+        }
+    });
+}
+```
+
+将以下片段保存为 `plugins/NeigeMobs/drafts/phase-is.yml`，重启加载附属后运行 `/neigemobs check condition phase-is hurt`。
+
+```yaml
+# 使用附属提供的条件。
+type: extension
+# 指定扩展和参数。
+params:
+  # 检查施法者阶段的扩展。
+  id: ruins:phase-is
+  # 本节点声明的输入名。
+  argument: expected
+# 条件执行时读取的输入。
+inputs:
+  # 期望阶段。
+  expected:
+    # 使用固定数值。
+    type: literal
+    # 固定值参数。
+    params:
+      # 阶段编号。
+      value: 1
+```
+
+把 `argument` 改为 `missing` 再检查。示例抛出的 `IllegalArgumentException` 会产生 `EXTENSION_ARGUMENT`，定位到 `params.argument`。删除这一项时，诊断指向 `params.id`。恢复 `expected` 后重新检查。草稿不参与重载。正式定义出现同样的错误时，重载返回 `applied: false`，原定义继续生效。
+
 ## 访问当前实例
 
 下表的 `nm` 是启用中的 `NeigeMobsPlugin.getInstance()`。实体操作在所属区域执行。跨区域或延后处理时传递 UUID 和不可变数据，回到实体调度器后用当前实体重新查找。区块卸载、实体移除或插件停用后丢弃旧引用。

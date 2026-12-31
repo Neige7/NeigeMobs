@@ -26,6 +26,8 @@
 | `YAML_SYNTAX`、`UNKNOWN_FIELD` | 先检查缩进和上一行引号，再比对字段所在层级。例如将 `seletor` 改回 `selector`。 |
 | `INVALID_ID`、`DUPLICATE_ID` | 使用小写的 `namespace:name`。同类定义含子目录也不能重名。变量 ID 最长 64 个字符，其他定义 ID 最长 128 个。 |
 | `UNKNOWN_REFERENCE` | 确认被引用文件在正确目录、ID 完全一致。`ctx.cast` 的每个分支都要能找到技能。把备份移出定义目录。 |
+| `EXTENSION_ARGUMENT` | [技能扩展](server-api.md#校验技能扩展参数)拒绝了参数。按诊断检查 `params.argument` 及当前节点的 `inputs`。缺少参数时，诊断定位到 `params.id`，在同一层补上 `argument`。 |
+| `EXTENSION_VALIDATOR` | 校验器运行异常或校验期间注册已变动。确认附属版本、加载顺序和注册状态，检查校验器是否依赖了启用后才可用的服务。 |
 | `EVENT_MISMATCH`、`NO_SELECTION` | 沿调用链检查外层事件。`spawn` 没有受击来源。用 `with-targets` 先选择实体，再让子动作读取 `selected`。 |
 | `CYCLIC_SKILL`、`CYCLIC_DROP_TABLE` | 找到回到上级的引用并断开。JS 中永远走不到的分支也会检查。 |
 | `JS_CAST`、`JS_RESULT` | 查看 [JS 规则](javascript.md)。`ctx.cast` 只供默认动作使用，接收一个字面量 ID。条件与过滤器必须返回布尔值，动作不返回值。 |

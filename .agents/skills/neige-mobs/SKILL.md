@@ -3,9 +3,11 @@ name: neige-mobs
 description: 配置、开发和排查 NeigeMobs 怪物、AI、BOSS、技能、JS、刷新、掉落、可选客户端和附属 API。Use for NeigeMobs YAML, combat and scripting, server add-ons, source checks and bilingual guides on Paper/Folia 26.3 or Paper 1.20.1.
 ---
 
-# NeigeMobs 1.3.1
+# NeigeMobs 1.4.0
 
 ## English
+
+In 1.4.0, use [skill extension validation](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/server-api.md#validate-skill-extension-arguments) for static argument and input-name checks. Use [the registration and lifecycle guide](references/runtime.md) to distinguish `EXTENSION_ARGUMENT`, `EXTENSION_VALIDATOR` and `unverified`. Existing add-ons require no manual migration.
 
 For 1.3.1, check the same [scripted skill](references/scripting.md) in `mobTool` and on a backend with the full NeigeItems 1.22.3 plugin. Both use Nashorn 15.11.10.
 
@@ -33,6 +35,8 @@ Start with built-in YAML nodes. If they cannot express the requested behavior or
 Return file paths, an explicit replacement or insertion point, and checks for both activation and rejection. Distinguish static validation from a live run. To check this skill in a checkout, run `python -B .agents/skills/neige-mobs/scripts/check_sources.py` from the project root.
 
 ## 中文
+
+1.4.0 的[技能扩展参数校验](../../../docs/server-api.md#校验技能扩展参数)只检查参数原文和输入名。按[注册与生命周期](references/runtime.md)区分 `EXTENSION_ARGUMENT`、`EXTENSION_VALIDATOR` 和 `unverified`。原有附属无需手动迁移。
 
 1.3.1 用 `mobTool` 和安装 NeigeItems 1.22.3 完整插件的后端分别验证同一项[脚本技能](references/scripting.md)，两边均使用 Nashorn 15.11.10。
 

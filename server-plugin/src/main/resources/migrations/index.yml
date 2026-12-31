@@ -62,3 +62,11 @@ script-engine:
   summary: "离线工具已更新至 Nashorn 15.11.10。后端请使用 NeigeItems 1.22.3 完整插件，无需手动迁移。"
   # 不改写已有配置和数据。
   critical: false
+# 允许技能扩展在发布定义前检查参数。
+extension-arguments:
+  # 本条提示对应的发布版本。
+  version: "1.4.0"
+  # 说明附属校验失败时的处理方式。
+  summary: "技能扩展可校验参数，无需手动迁移。遇到 EXTENSION_ARGUMENT 时按 /neigemobs check 的位置修正参数，重载失败时原定义继续生效。"
+  # 旧附属可沿用现有接口，无需导出迁移指导。
+  critical: false

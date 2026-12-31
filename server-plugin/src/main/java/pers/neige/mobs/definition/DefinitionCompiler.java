@@ -74,6 +74,7 @@ public final class DefinitionCompiler {
     private int selectionDepth;
     private final @NonNull Map<String, Predicate<String>> external;
     private final @NonNull List<Runnable> lookups = new ArrayList<>();
+    private final @NonNull List<Runnable> extensionChecks = new ArrayList<>();
     private final @Nullable DefinitionSet live;
     private boolean standalone;
     private final @NonNull ScriptProgram.Factory scripts = new ScriptProgram.Factory();
@@ -119,7 +120,6 @@ public final class DefinitionCompiler {
             }
         }
         if (live != null) compiler.checkEventCalls(live.getSkills());
-        compiler.lookups.forEach(Runnable::run);
         val report = compiler.report(revision(Map.of("fragment.yml", source)));
         if (live != null) report.addProperty("base-revision", live.getRevision());
         return report;
@@ -187,7 +187,6 @@ public final class DefinitionCompiler {
             definitions.getApiSkills();
         }
         return () -> {
-            lookups.forEach(Runnable::run);
             val report = report(version);
             report.add("counts", counts);
             return new Result("failed".equals(report.get("status").getAsString()) ? null : definitions, report);
@@ -658,7 +657,25 @@ public final class DefinitionCompiler {
                 else lookups.add(() -> {
                     if (!lookup.test(extension)) raw.get("id").unverified("尚未注册 AI 目标 " + extension + "，对应目标暂停");
                 });
-            } else if (!SkillExtensions.contains(category, extension)) raw.get("id").unverified("尚未注册扩展 " + extension);
+            } else {
+                val id = raw.get("id");
+                val argument = (String) params.get("argument");
+                val location = raw.getOrDefault("argument", id);
+                val inputNames = inputs.keySet();
+                lookups.add(() -> {
+                    try {
+                        val current = SkillExtensions.validate(category, extension, argument, inputNames);
+                        if (current == null) id.unverified("尚未注册扩展 " + extension);
+                        else extensionChecks.add(() -> {
+                            if (!current.getAsBoolean()) id.error("EXTENSION_VALIDATOR", extension + " 在校验期间重新注册或注销");
+                        });
+                    } catch (IllegalArgumentException ex) {
+                        location.error("EXTENSION_ARGUMENT", extension + " " + ex.getMessage());
+                    } catch (RuntimeException | LinkageError ex) {
+                        location.error("EXTENSION_VALIDATOR", extension + " 校验失败 " + ex.getClass().getSimpleName());
+                    }
+                });
+            }
         }
         if (type.equals("js") && params.get("content") instanceof String source) {
             val input = raw.get("content");
@@ -1293,6 +1310,9 @@ public final class DefinitionCompiler {
     }
 
     private @NonNull JsonObject report(@NonNull String revision) {
+        lookups.forEach(Runnable::run);
+        // 后一扩展的校验也可能替换前面已经校验过的处理器。
+        extensionChecks.forEach(Runnable::run);
         val report = new JsonObject();
         report.addProperty("status", failed() ? "failed" : issues.size() == 0 ? "passed" : "unverified");
         report.addProperty("revision", revision);

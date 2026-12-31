@@ -2,6 +2,12 @@
 
 This process applies from [release 1.0.0](https://github.com/Neige7/NeigeMobs/blob/main/docs/i18n/en/migrations/1.0.0.md) onward. For a fresh installation see [Getting started](getting-started.md). Treat a plugin update and a Minecraft world migration as separate operations. When changing game versions, use a separate environment and port definitions as described in [Compatibility](compatibility-1201.md).
 
+## Skill extension validation in 1.4.0
+
+[No manual migration is required](https://github.com/Neige7/NeigeMobs/blob/main/docs/i18n/en/migrations/1.4.0.md). `SkillExtensions.Handler` adds an optional [`validate` method](server-api.md#validate-skill-extension-arguments). Previously compiled add-ons and existing lambdas remain compatible. The client and proxy protocols are unchanged.
+
+After backing up and updating as described below, wait for add-ons to start. Verify their registrations with `/neigemobs describe` and run `/neigemobs check`. For `EXTENSION_ARGUMENT`, correct the parameter at the [reported location](troubleshooting.md#locate-a-yaml-error). A failed reload keeps the previous definitions active. If startup reports `unverified`, check again after the add-on registers. To roll back, restore matching add-ons and configurations. Older versions skip this check.
+
 ## Script engine in 1.3.1
 
 [No manual migration is required](https://github.com/Neige7/NeigeMobs/blob/main/docs/i18n/en/migrations/1.3.1.md). Offline tools use Nashorn 15.11.10. Install the full NeigeItems 1.22.3 plugin to use the same engine on the backend. Restart, run `/neigemobs check` and trigger an existing JS skill to verify its targets and effects.

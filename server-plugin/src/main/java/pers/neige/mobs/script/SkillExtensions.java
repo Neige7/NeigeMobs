@@ -4,8 +4,10 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 import lombok.Getter;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +25,9 @@ public class SkillExtensions {
     @FunctionalInterface
     public interface Handler {
         void run(@NonNull Context context);
+
+        /** 定义发布前校验原始参数和已声明的输入名。此时可能尚未启用附属，禁止执行技能。 */
+        default void validate(@Nullable String argument, @NonNull Set<String> inputs) {}
     }
 
     @RequiredArgsConstructor
@@ -78,6 +83,16 @@ public class SkillExtensions {
 
     public static boolean contains(@NonNull String category, @NonNull String id) {
         return ENTRIES.containsKey(category + "/" + id);
+    }
+
+    /** 未注册返回 null。其余返回本次注册的身份检查，供整批校验完成后复核。 */
+    public static @Nullable BooleanSupplier validate(@NonNull String category, @NonNull String id, @Nullable String argument,
+                                                     @NonNull Set<String> inputs) {
+        val key = category + "/" + id;
+        val entry = ENTRIES.get(key);
+        if (entry == null) return null;
+        entry.handler.validate(argument, Set.copyOf(inputs));
+        return () -> ENTRIES.get(key) == entry;
     }
 
     public static @NonNull JsonArray describe() {

@@ -148,6 +148,67 @@ The category and namespaced ID form a unique key. Reusing the same pair throws `
 | `selector` | Call `select(List<UUID>)` for up to 128 entities from this context, or `position(x, y, z)` for a location |
 | `action` | Submit up to 64 supported commands with `submit(name, target, value)`. For example, `context.submit("set-phase", context.getInput().get("caster").getAsString(), 2)`. The value parameter is a `Number`, so it cannot carry a skill name |
 
+## Validate skill extension arguments
+
+In 1.4.0, `SkillExtensions.Handler` adds the default method `default void validate(@Nullable String argument, @NonNull Set<String> inputs) {}`. Its empty implementation keeps existing lambdas working. The signatures of `register` and `run` are unchanged. Validation applies to `extension` nodes in `action`, `selector`, `condition` and `filter`. The AI goal API still handles `goal`.
+
+- `argument` contains the original `params.argument` text or `null` when omitted. `inputs` is a read-only set of input names declared on this node. Check syntax and references only. Validation leaves variables unexpanded and skips `run`. Keep entity access out of the validator. Read actual values from `context.getInput()` at execution time.
+- The compiler calls `validate` during the final external reference checks. Asynchronous reloads run this step on the publishing executor. The plugin's `reloadDefinitions()` uses the global region scheduler. `DefinitionCompiler.checkNode` checks synchronously on the calling thread. Validation may precede your add-on's `onEnable`, so avoid state initialized there.
+- With `preview=false`, registered handlers still receive validation calls during compilation. Preview execution remains disabled for that handler. An unregistered extension produces `unverified`. Check again after the add-on registers.
+
+Add this method to `GatePlugin` above to register a second condition before the first compilation. It requires the name of a declared input and compares its value with the caster's phase at execution time. The existing `onDisable` releases both conditions.
+
+```java
+@Override
+public void onLoad() {
+    SkillExtensions.register(this, "condition", "ruins:phase-is",
+            "Compare the caster phase with a named input", false, new SkillExtensions.Handler() {
+        @Override
+        public void validate(String argument, java.util.Set<String> inputs) {
+            if (argument == null || !inputs.contains(argument))
+                throw new IllegalArgumentException("Expected an input name declared on this node");
+        }
+
+        @Override
+        public void run(SkillExtensions.Context context) {
+            var key = context.getArgument();
+            var data = context.getInput();
+            var fields = data.getAsJsonObject("inputs");
+            var expected = key == null || fields == null ? null : fields.get(key);
+            context.test(expected != null && expected.isJsonPrimitive()
+                    && expected.getAsJsonPrimitive().isNumber()
+                    && data.has("phase") && data.get("phase").isJsonPrimitive()
+                    && data.get("phase").getAsInt() == expected.getAsDouble());
+        }
+    });
+}
+```
+
+Save the following node as `plugins/NeigeMobs/drafts/phase-is.yml`. Restart to load the add-on and run `/neigemobs check condition phase-is hurt`.
+
+```yaml
+# 使用附属提供的条件。
+type: extension
+# 指定扩展和参数。
+params:
+  # 检查施法者阶段的扩展。
+  id: ruins:phase-is
+  # 本节点声明的输入名。
+  argument: expected
+# 条件执行时读取的输入。
+inputs:
+  # 期望阶段。
+  expected:
+    # 使用固定数值。
+    type: literal
+    # 固定值参数。
+    params:
+      # 阶段编号。
+      value: 1
+```
+
+Change `argument` to `missing` and check again. The example throws `IllegalArgumentException`, producing `EXTENSION_ARGUMENT` at `params.argument`. Remove the argument and the diagnostic points to `params.id`. Restore `expected` and recheck. Reload skips drafts. The same error in a live definition file causes a reload to return `applied: false` and keep the previous definitions active.
+
 ## Work with the current instance
 
 Here `nm` is an enabled `NeigeMobsPlugin.getInstance()`. Operate in the entity's region. Pass UUIDs and immutable data across regions or delays, then resolve the current instance on the entity's scheduler. Discard old references after chunk unload, removal or plugin shutdown.

@@ -2,6 +2,12 @@
 
 本页从[首版 1.0.0](https://github.com/Neige7/NeigeMobs/blob/main/server-plugin/src/main/resources/migrations/1.0.0.md) 起说明升级流程。首次安装请看[快速开始](getting-started.md)。升级插件和迁移 Minecraft 世界是两件独立的事。更换游戏版本时请另建环境，参照[双版本说明](compatibility-1201.md)移植配置。
 
+## 1.4.0 的技能扩展参数校验
+
+[无需手动迁移](https://github.com/Neige7/NeigeMobs/blob/main/server-plugin/src/main/resources/migrations/1.4.0.md)。`SkillExtensions.Handler` 增加可选的 [`validate` 方法](server-api.md#校验技能扩展参数)。已编译的附属和原有 lambda 仍可使用。客户端和代理协议不变。
+
+按下文备份并更新后，等附属启动完成，再用 `/neigemobs describe` 核对扩展，执行 `/neigemobs check`。遇到 `EXTENSION_ARGUMENT` 时，按[诊断位置](troubleshooting.md#找到报错的-yaml)修正参数。正式定义校验失败时，重载保留原定义。若启动时显示 `unverified`，请确认附属已注册再重查。回退时恢复同批附属和配置，旧版会跳过这项校验。
+
 ## 1.3.1 的脚本引擎
 
 [无需手动迁移](https://github.com/Neige7/NeigeMobs/blob/main/server-plugin/src/main/resources/migrations/1.3.1.md)。离线工具使用 Nashorn 15.11.10。后端安装 NeigeItems 1.22.3 完整插件即可使用同版引擎。重启后执行 `/neigemobs check`，再触发现有 JS 技能核对目标和效果。

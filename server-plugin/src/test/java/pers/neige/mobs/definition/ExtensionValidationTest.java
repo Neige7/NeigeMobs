@@ -14,6 +14,7 @@ import lombok.val;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import pers.neige.mobs.script.ScriptCall;
 import pers.neige.mobs.script.SkillExtensions;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -53,6 +54,61 @@ class ExtensionValidationTest {
         val issue = issues.get(0).getAsJsonObject();
         assertEquals("EXTENSION_ARGUMENT", issue.get("code").getAsString(), report::toString);
         assertEquals(path, issue.get("path").getAsString());
+    }
+
+    @Test
+    void mapArgumentsStayTypedAndReadOnlyAcrossValidationAndExecution(@TempDir @NonNull Path root) throws Exception {
+        val yaml = NODE + """
+                  # 嵌套参数。
+                  argument:
+                    # 保留超过双精度整数范围的值。
+                    id: 9007199254740993
+                    # 是否启用。
+                    enabled: true
+                    # 属性值。
+                    values:
+                      # 小数比例。
+                      攻击力: 0.25
+                    # 分号和等号均属于文本。
+                    names: ['a;b=c']
+                """;
+        val seen = new ArrayList<Map<String, Object>>();
+        val handler = new SkillExtensions.MapHandler() {
+            @Override public void validate(@NonNull Map<String, Object> argument, @NonNull Set<String> inputs) {
+                assertEquals(Set.of("boost", "count"), inputs);
+                if (argument.isEmpty()) throw new IllegalArgumentException("缺少参数");
+                assertEquals(Map.of("id", 9007199254740993L, "enabled", true, "values", Map.of("攻击力", .25),
+                        "names", List.of("a;b=c")), argument);
+                assertThrows(UnsupportedOperationException.class, argument::clear);
+                assertThrows(UnsupportedOperationException.class, () -> ((Map<?, ?>) argument.get("values")).clear());
+                assertThrows(UnsupportedOperationException.class, () -> ((List<?>) argument.get("names")).clear());
+                seen.add(argument);
+            }
+            @Override public void run(SkillExtensions.@NonNull Context context, @NonNull Map<String, Object> argument) {
+                assertSame(seen.get(0), argument);
+                assertNull(context.getArgument());
+                seen.add(argument);
+            }
+        };
+        val store = new DefinitionStore(root, Map.of());
+        try (val ignored = SkillExtensions.registerMap(this, "action", "test:validate", "映射扩展", true, handler)) {
+            rejected(DefinitionCompiler.checkNode("action", "hurt", INVALID, null), "params.argument");
+            rejected(DefinitionCompiler.checkNode("action", "hurt", NODE, null), "params.id");
+            val file = Files.createDirectories(root.resolve("skills")).resolve("map.yml");
+            Files.writeString(file, "# 检查发布和执行。\ntest:skill:\n" + yaml.indent(2));
+            assertTrue(store.reload().get("applied").getAsBoolean());
+            assertEquals(1, seen.size());
+            val rule = store.getActive().getSkills().get("test:skill");
+            new ScriptCall(rule, new JsonObject(), true);
+            new ScriptCall(rule, new JsonObject(), false);
+            assertEquals(3, seen.size());
+        }
+        try (val ignored = SkillExtensions.register(this, "action", "test:validate", "文本扩展", true,
+                context -> fail("不应执行类型不匹配的处理器"))) {
+            rejected(DefinitionCompiler.checkNode("action", "hurt", yaml, null), "params.argument");
+            assertThrows(IllegalArgumentException.class, () ->
+                    new ScriptCall(store.getActive().getSkills().get("test:skill"), new JsonObject(), false));
+        }
     }
 
     @Test

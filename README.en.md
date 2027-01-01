@@ -1,4 +1,4 @@
-# NeigeMobs 1.4.0
+# NeigeMobs 1.5.0
 
 [简体中文](README.md) · **English**
 
@@ -13,7 +13,7 @@
 | Skills and combat | [Skills](docs/i18n/en/docusaurus-plugin-content-docs/current/skill-system.md) · [Combat events](docs/i18n/en/docusaurus-plugin-content-docs/current/combat-events.md) · [Conditions and targets](docs/i18n/en/docusaurus-plugin-content-docs/current/conditions-and-targets.md) · [State and variables](docs/i18n/en/docusaurus-plugin-content-docs/current/state-and-variables.md) · [JavaScript](docs/i18n/en/docusaurus-plugin-content-docs/current/javascript.md) · [Client effects](docs/i18n/en/docusaurus-plugin-content-docs/current/client-effects.md) |
 | Development | [Server API](docs/i18n/en/docusaurus-plugin-content-docs/current/server-api.md) · [Upgrades](docs/i18n/en/docusaurus-plugin-content-docs/current/upgrading.md) · [Troubleshooting](docs/i18n/en/docusaurus-plugin-content-docs/current/troubleshooting.md) · [Source and builds](docs/i18n/en/docusaurus-plugin-content-docs/current/source-guide.md) |
 
-In 1.4.0, add-ons can [validate skill extension arguments](docs/i18n/en/docusaurus-plugin-content-docs/current/server-api.md#validate-skill-extension-arguments) during configuration checks and reloads. Use `/neigemobs check` to locate an `EXTENSION_ARGUMENT` error. It blocks the reload and keeps the previous definitions active. Existing add-ons remain compatible. [No manual migration is required](docs/i18n/en/migrations/1.4.0.md).
+In 1.5.0, add-ons can use [map arguments](docs/i18n/en/docusaurus-plugin-content-docs/current/server-api.md#map-arguments) through `SkillExtensions.registerMap`. Inspect each extension's argument type with `/neigemobs describe` and run `/neigemobs check` before reloading. Existing text handlers [require no manual migration](docs/i18n/en/migrations/1.5.0.md).
 
 In 1.3.1, builds, tests and offline tools use Nashorn 15.11.10, matching NeigeItems 1.22.3. The full NeigeItems plugin supplies the engine on the server. [No manual migration is required](docs/i18n/en/migrations/1.3.1.md).
 

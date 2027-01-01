@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
@@ -657,14 +658,14 @@ public final class DefinitionCompiler {
                 else lookups.add(() -> {
                     if (!lookup.test(extension)) raw.get("id").unverified("尚未注册 AI 目标 " + extension + "，对应目标暂停");
                 });
-            } else {
+            } else if (!raw.containsKey("argument") || params.containsKey("argument")) {
                 val id = raw.get("id");
-                val argument = (String) params.get("argument");
+                val argument = params.get("argument");
                 val location = raw.getOrDefault("argument", id);
                 val inputNames = inputs.keySet();
                 lookups.add(() -> {
                     try {
-                        val current = SkillExtensions.validate(category, extension, argument, inputNames);
+                        val current = SkillExtensions.validateArgument(category, extension, argument, inputNames);
                         if (current == null) id.unverified("尚未注册扩展 " + extension);
                         else extensionChecks.add(() -> {
                             if (!current.getAsBoolean()) id.error("EXTENSION_VALIDATOR", extension + " 在校验期间重新注册或注销");
@@ -993,7 +994,37 @@ public final class DefinitionCompiler {
         return DynamicValue.expression(at) ? DynamicValue.compile(at, kind, javaNodes) : read(at, kind);
     }
 
+    /** 扩展参数只编译一次。保留映射顺序和整数精度，嵌套容器也不能被回调修改。 */
+    private @Nullable Object extensionValue(@NonNull At at) {
+        val tag = at.node.getTag();
+        if (tag.equals(Tag.MAP)) {
+            val values = new LinkedHashMap<String, Object>();
+            at.fields().forEach((name, node) -> values.put(name, extensionValue(node)));
+            return Collections.unmodifiableMap(values);
+        }
+        if (tag.equals(Tag.SEQ)) return at.entries().stream().map(this::extensionValue).toList();
+        if (tag.equals(Tag.INT) && at.node instanceof ScalarNode scalar) {
+            try {
+                return Long.parseLong(scalar.getValue());
+            } catch (NumberFormatException invalid) {
+                at.error("INVALID_NUMBER", "扩展整数需要十进制 long");
+                return null;
+            }
+        }
+        return read(at, "scalar");
+    }
+
     private @Nullable Object read(@NonNull At at, @NonNull String kind) {
+        if (kind.equals("extension-argument")) {
+            if (at.node.getTag().equals(Tag.STR)) return read(at, "text");
+            if (at.node.getTag().equals(Tag.MAP)) {
+                int before = issues.size();
+                val argument = extensionValue(at);
+                return issues.size() == before ? argument : null;
+            }
+            at.error("EXTENSION_ARGUMENT", "params.argument 需要字符串或映射");
+            return null;
+        }
         if (kind.equals("damage")) {
             if (at.node instanceof ScalarNode s && s.getTag().equals(Tag.STR)
                     && (s.getValue().equals("attack-damage") || s.getValue().equals("base-attack-damage"))) {

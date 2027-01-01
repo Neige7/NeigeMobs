@@ -148,6 +148,57 @@ The category and namespaced ID form a unique key. Reusing the same pair throws `
 | `selector` | Call `select(List<UUID>)` for up to 128 entities from this context, or `position(x, y, z)` for a location |
 | `action` | Submit up to 64 supported commands with `submit(name, target, value)`. For example, `context.submit("set-phase", context.getInput().get("caster").getAsString(), 2)`. The value parameter is a `Number`, so it cannot carry a skill name |
 
+## Map arguments
+
+Since 1.5.0, actions, selectors, conditions and filters can use `SkillExtensions.registerMap`. Existing `register` handlers keep receiving text. Both share the category and ID namespace, release handles, preview permissions and reload checks. AI goals keep their own API.
+
+Inspect `extensions[].argument` in `/neigemobs describe`. A `map` handler accepts a YAML mapping and receives an empty map when omitted. A `text` handler accepts nonblank text and receives null when omitted. Wrong types cause `EXTENSION_ARGUMENT`. Unregistered extensions remain `unverified`.
+
+`MapHandler.validate(argument, inputs)` and `MapHandler.run(context, argument)` receive the same read-only tree compiled from the definition. Keys are strings. Values can be strings, decimal integers (Long), finite floating-point numbers (Double), booleans, lists or nested maps. All containers are read-only. Read the current input from `context.getInput()`. In a map callback `context.getArgument()` is null.
+
+Register this condition in `onLoad` and call `SkillExtensions.release(this)` when disabling the add-on. It uses `java.util.Map`, `java.util.Set`, `lombok.NonNull` and `lombok.val`.
+
+```java
+SkillExtensions.registerMap(this, "condition", "ruins:minimum", "Minimum roll", true,
+        new SkillExtensions.MapHandler() {
+            @Override public void validate(@NonNull Map<String, Object> argument, @NonNull Set<String> inputs) {
+                if (!(argument.get("minimum") instanceof Number) || !inputs.contains("roll"))
+                    throw new IllegalArgumentException("minimum and inputs.roll are required");
+            }
+            @Override public void run(SkillExtensions.@NonNull Context context, @NonNull Map<String, Object> argument) {
+                val inputs = context.getInput().getAsJsonObject("inputs");
+                val roll = inputs == null ? null : inputs.get("roll");
+                context.test(roll != null && roll.isJsonPrimitive() && roll.getAsJsonPrimitive().isNumber()
+                        && roll.getAsDouble() >= ((Number) argument.get("minimum")).doubleValue());
+            }
+        });
+```
+
+```yaml
+# 使用 Java 条件扩展。
+type: extension
+# 每次执行时提供的输入。
+inputs:
+  # 本次点数。
+  roll:
+    # 示例使用固定值。
+    type: literal
+    # 固定值参数。
+    params:
+      # 测试点数。
+      value: 8
+# 扩展标识与固定参数。
+params:
+  # 与注册 ID 一致。
+  id: ruins:minimum
+  # 附属声明使用映射。
+  argument:
+    # 达到该点数时条件通过。
+    minimum: 5
+```
+
+The sample passes with a roll of 8. Raising the minimum to 9 makes it false. Replacing the entire argument with text rejects the reload and keeps the previous definitions active.
+
 ## Validate skill extension arguments
 
 In 1.4.0, `SkillExtensions.Handler` adds the default method `default void validate(@Nullable String argument, @NonNull Set<String> inputs) {}`. Its empty implementation keeps existing lambdas working. The signatures of `register` and `run` are unchanged. Validation applies to `extension` nodes in `action`, `selector`, `condition` and `filter`. The AI goal API still handles `goal`.

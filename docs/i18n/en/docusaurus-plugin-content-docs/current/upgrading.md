@@ -2,6 +2,10 @@
 
 This process applies from [release 1.0.0](https://github.com/Neige7/NeigeMobs/blob/main/docs/i18n/en/migrations/1.0.0.md) onward. For a fresh installation see [Getting started](getting-started.md). Treat a plugin update and a Minecraft world migration as separate operations. When changing game versions, use a separate environment and port definitions as described in [Compatibility](compatibility-1201.md).
 
+## Map arguments in 1.5.0
+
+Upgrading NeigeMobs alone [requires no manual migration](https://github.com/Neige7/NeigeMobs/blob/main/docs/i18n/en/migrations/1.5.0.md). If an add-on adopts [map arguments](server-api.md#map-arguments), update its `params.argument` entries. Restart, confirm the type with `/neigemobs describe` and run `/neigemobs check` before reloading. Restore matching add-ons and skills together when downgrading.
+
 ## Skill extension validation in 1.4.0
 
 [No manual migration is required](https://github.com/Neige7/NeigeMobs/blob/main/docs/i18n/en/migrations/1.4.0.md). `SkillExtensions.Handler` adds an optional [`validate` method](server-api.md#validate-skill-extension-arguments). Previously compiled add-ons and existing lambdas remain compatible. The client and proxy protocols are unchanged.

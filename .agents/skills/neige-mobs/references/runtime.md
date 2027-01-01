@@ -12,7 +12,8 @@
 ## 技能扩展参数
 
 - 1.4.0 的 `SkillExtensions.Handler.validate` 默认留空，保留 `register`、`run` 和原有 lambda。按[条件示例](../../../../docs/server-api.md#校验技能扩展参数)核对 `action`、`selector`、`condition`、`filter`，`goal` 仍用 AI 目标接口。附属在 `onLoad` 注册后，首次校验可能早于其 `onEnable`。
-- 从 `server-plugin:definition.DefinitionCompiler#rule` 跟到 `server-plugin:script.SkillExtensions#validate`。参数原文可空，输入名集合只读。只做静态检查，不获取实体、不展开变量、不调用 `run`。外部引用在编译末尾检查。`server-plugin:definition.DefinitionStore#reloadAsync` 在发布线程完成该检查，`server-plugin:definition.DefinitionCompiler#checkNode` 在调用线程同步检查。预演权限仅影响执行。
+- 1.5.0 的 `server-plugin:script.SkillExtensions#registerMap` 向 `MapHandler.validate` 和 `run` 传入同一份只读参数树，省略时为空表。`register` 仍接收字符串或 null。两种接口共用分类和 ID，不能重复注册。用 [Map 示例](../../../../docs/server-api.md#映射参数扩展)检查类型不匹配时的拒绝和重载回滚。
+- 从 `server-plugin:definition.DefinitionCompiler#rule` 跟到 `server-plugin:script.SkillExtensions#validateArgument`。输入名集合只读。只做静态检查，不获取实体、不展开变量、不调用 `run`。外部引用在编译末尾检查。`server-plugin:definition.DefinitionStore#reloadAsync` 在发布线程完成该检查，`server-plugin:definition.DefinitionCompiler#checkNode` 在调用线程同步检查。预演权限仅影响执行。
 - 核对注册关闭与批量释放后的 `unverified`，校验期间注册变化应报告 `EXTENSION_VALIDATOR`。旧附属、客户端和代理协议继续兼容，[无需手动迁移](../../../../docs/upgrading.md)。
 
 ## 清除怪物

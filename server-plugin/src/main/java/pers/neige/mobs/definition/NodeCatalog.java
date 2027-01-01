@@ -579,7 +579,7 @@ public class NodeCatalog {
             define(category, "js", "编译服务端 JS 表达式或 IIFE，默认仅可用上下文 API，java 模式授予完整 Java 权限", result, "any", List.of("inputs"),
                     required("content", "javascript", "source"), optional("mode", "api|java", "access", "api"));
             define(category, "extension", "调用已注册的 Java 扩展", result, "any", List.of("inputs"),
-                    required("id", "text", "namespace:name"), optional("argument", "text", "string", null));
+                    required("id", "text", "namespace:name"), optional("argument", "extension-argument", "text|map", null));
         }
     }
 

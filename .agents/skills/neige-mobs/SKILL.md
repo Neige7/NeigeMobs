@@ -3,9 +3,11 @@ name: neige-mobs
 description: 配置、开发和排查 NeigeMobs 怪物、AI、BOSS、技能、JS、刷新、掉落、可选客户端和附属 API。Use for NeigeMobs YAML, combat and scripting, server add-ons, source checks and bilingual guides on Paper/Folia 26.3 or Paper 1.20.1.
 ---
 
-# NeigeMobs 1.4.0
+# NeigeMobs 1.5.0
 
 ## English
+
+For 1.5.0 check `extensions[].argument` in `/neigemobs describe` before writing an extension. [Map handlers](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/server-api.md#map-arguments) accept YAML mappings. Existing text handlers keep their original format.
 
 In 1.4.0, use [skill extension validation](../../../docs/i18n/en/docusaurus-plugin-content-docs/current/server-api.md#validate-skill-extension-arguments) for static argument and input-name checks. Use [the registration and lifecycle guide](references/runtime.md) to distinguish `EXTENSION_ARGUMENT`, `EXTENSION_VALIDATOR` and `unverified`. Existing add-ons require no manual migration.
 
@@ -35,6 +37,8 @@ Start with built-in YAML nodes. If they cannot express the requested behavior or
 Return file paths, an explicit replacement or insertion point, and checks for both activation and rejection. Distinguish static validation from a live run. To check this skill in a checkout, run `python -B .agents/skills/neige-mobs/scripts/check_sources.py` from the project root.
 
 ## 中文
+
+1.5.0 起先用 `/neigemobs describe` 的 `extensions[].argument` 确认每个扩展的参数类型。[映射参数扩展](../../../docs/server-api.md#映射参数扩展)使用 YAML 映射，原字符串附属沿用自己的格式。
 
 1.4.0 的[技能扩展参数校验](../../../docs/server-api.md#校验技能扩展参数)只检查参数原文和输入名。按[注册与生命周期](references/runtime.md)区分 `EXTENSION_ARGUMENT`、`EXTENSION_VALIDATOR` 和 `unverified`。原有附属无需手动迁移。
 

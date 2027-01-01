@@ -2,6 +2,10 @@
 
 本页从[首版 1.0.0](https://github.com/Neige7/NeigeMobs/blob/main/server-plugin/src/main/resources/migrations/1.0.0.md) 起说明升级流程。首次安装请看[快速开始](getting-started.md)。升级插件和迁移 Minecraft 世界是两件独立的事。更换游戏版本时请另建环境，参照[双版本说明](compatibility-1201.md)移植配置。
 
+## 1.5.0 的映射参数
+
+单独升级 NeigeMobs [无需手动迁移](https://github.com/Neige7/NeigeMobs/blob/main/server-plugin/src/main/resources/migrations/1.5.0.md)。仅当附属改用[映射参数扩展](server-api.md#映射参数扩展)时，按对应说明改写该扩展的 `params.argument`。重启后用 `/neigemobs describe` 核对类型，执行 `/neigemobs check` 通过后再重载。回退时同时恢复附属与技能定义。
+
 ## 1.4.0 的技能扩展参数校验
 
 [无需手动迁移](https://github.com/Neige7/NeigeMobs/blob/main/server-plugin/src/main/resources/migrations/1.4.0.md)。`SkillExtensions.Handler` 增加可选的 [`validate` 方法](server-api.md#校验技能扩展参数)。已编译的附属和原有 lambda 仍可使用。客户端和代理协议不变。

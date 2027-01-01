@@ -148,6 +148,57 @@ params:
 | `selector` | 用 `select(List<UUID>)` 返回至多 128 个上下文内的实体，或用 `position(x, y, z)` 返回坐标 |
 | `action` | 用 `submit(name, target, value)` 提交至多 64 个受支持的命令，例如 `context.submit("set-phase", context.getInput().get("caster").getAsString(), 2)`。该接口的值参数是 `Number`，不能直接提交字符串技能名 |
 
+## 映射参数扩展
+
+从 1.5.0 起，动作、选择器、条件和过滤器可以用 `SkillExtensions.registerMap` 注册。原有 `register` 接口仍接收文本。每个类别和 ID 只注册一次，两个接口共享注销、预演和重载检查。AI 目标继续使用自己的接口。
+
+用 `/neigemobs describe` 查看 `extensions[].argument`。类型为 `map` 的节点把 `params.argument` 写成 YAML 映射，省略时传空表。类型为 `text` 的节点传非空文本，省略时传 null。类型不匹配会出现 `EXTENSION_ARGUMENT`，请先检查再重载。未注册的扩展仍显示 `unverified`。
+
+`MapHandler.validate(argument, inputs)` 和 `MapHandler.run(context, argument)` 共享定义编译时生成的只读映射。键是字符串，值可以是文本、十进制整数（Long）、有限小数（Double）、布尔值、列表或下一级映射。嵌套容器同样只读。运行时用 `context.getInput()` 读取当前实体与输入，`context.getArgument()` 在映射回调中为 null。
+
+以下条件在点数达到下限时通过。在附属的 `onLoad` 中注册，停用时用 `SkillExtensions.release(this)` 注销。示例使用 `java.util.Map`、`java.util.Set`、`lombok.NonNull` 和 `lombok.val`。
+
+```java
+SkillExtensions.registerMap(this, "condition", "ruins:minimum", "Minimum roll", true,
+        new SkillExtensions.MapHandler() {
+            @Override public void validate(@NonNull Map<String, Object> argument, @NonNull Set<String> inputs) {
+                if (!(argument.get("minimum") instanceof Number) || !inputs.contains("roll"))
+                    throw new IllegalArgumentException("minimum and inputs.roll are required");
+            }
+            @Override public void run(SkillExtensions.@NonNull Context context, @NonNull Map<String, Object> argument) {
+                val inputs = context.getInput().getAsJsonObject("inputs");
+                val roll = inputs == null ? null : inputs.get("roll");
+                context.test(roll != null && roll.isJsonPrimitive() && roll.getAsJsonPrimitive().isNumber()
+                        && roll.getAsDouble() >= ((Number) argument.get("minimum")).doubleValue());
+            }
+        });
+```
+
+```yaml
+# 使用 Java 条件扩展。
+type: extension
+# 每次执行时提供的输入。
+inputs:
+  # 本次点数。
+  roll:
+    # 示例使用固定值。
+    type: literal
+    # 固定值参数。
+    params:
+      # 测试点数。
+      value: 8
+# 扩展标识与固定参数。
+params:
+  # 与注册 ID 一致。
+  id: ruins:minimum
+  # 附属声明使用映射。
+  argument:
+    # 达到该点数时条件通过。
+    minimum: 5
+```
+
+把下限设为 9 时条件为假。把整项 `argument` 改成字符串时应拒绝发布，保留先前定义。
+
 ## 校验技能扩展参数
 
 从 1.4.0 起，`SkillExtensions.Handler` 提供默认空实现 `default void validate(@Nullable String argument, @NonNull Set<String> inputs) {}`。`register` 和 `run` 的签名不变，上面的 lambda 仍可使用。`action`、`selector`、`condition` 和 `filter` 的 `extension` 节点支持此校验。`goal` 仍由 AI 目标接口处理。

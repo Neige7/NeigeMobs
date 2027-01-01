@@ -70,3 +70,11 @@ extension-arguments:
   summary: "技能扩展可校验参数，无需手动迁移。遇到 EXTENSION_ARGUMENT 时按 /neigemobs check 的位置修正参数，重载失败时原定义继续生效。"
   # 旧附属可沿用现有接口，无需导出迁移指导。
   critical: false
+# 技能扩展可以声明使用结构化参数。
+extension-map:
+  # 首次支持 registerMap 的版本。
+  version: "1.5.0"
+  # 现有附属的字符串参数保持原样。
+  summary: "技能扩展可注册 Map 参数。现有附属无需手动迁移，使用新附属时按 /neigemobs describe 标明的类型配置 argument。"
+  # 仅启用新接口时需要修改对应技能。
+  critical: false

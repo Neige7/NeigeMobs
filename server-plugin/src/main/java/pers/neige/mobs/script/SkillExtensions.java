@@ -20,7 +20,8 @@ import pers.neige.mobs.definition.DefinitionSet.Rule;
 @UtilityClass
 public class SkillExtensions {
     private static final @NonNull Map<String, Entry> ENTRIES = new ConcurrentHashMap<>();
-    private record Entry(@NonNull Object owner, @NonNull String description, boolean preview, @NonNull Handler handler) {}
+    private record Entry(@NonNull Object owner, @NonNull String description, boolean preview,
+                         @Nullable Handler text, @Nullable MapHandler map) {}
 
     @FunctionalInterface
     public interface Handler {
@@ -28,6 +29,14 @@ public class SkillExtensions {
 
         /** 定义发布前校验原始参数和已声明的输入名。此时可能尚未启用附属，禁止执行技能。 */
         default void validate(@Nullable String argument, @NonNull Set<String> inputs) {}
+    }
+
+    /** 接收定义编译时生成的只读参数树。省略 argument 时传空表。 */
+    @FunctionalInterface
+    public interface MapHandler {
+        void run(@NonNull Context context, @NonNull Map<String, Object> argument);
+
+        default void validate(@NonNull Map<String, Object> argument, @NonNull Set<String> inputs) {}
     }
 
     @RequiredArgsConstructor
@@ -69,10 +78,18 @@ public class SkillExtensions {
 
     public static @NonNull AutoCloseable register(@NonNull Object owner, @NonNull String category, @NonNull String id,
                                                    @NonNull String description, boolean preview, @NonNull Handler handler) {
+        return install(category, id, new Entry(owner, description, preview, handler, null));
+    }
+
+    public static @NonNull AutoCloseable registerMap(@NonNull Object owner, @NonNull String category, @NonNull String id,
+                                                      @NonNull String description, boolean preview, @NonNull MapHandler handler) {
+        return install(category, id, new Entry(owner, description, preview, null, handler));
+    }
+
+    private static @NonNull AutoCloseable install(@NonNull String category, @NonNull String id, @NonNull Entry entry) {
         if (!List.of("action", "selector", "condition", "filter").contains(category)
                 || !id.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) throw new IllegalArgumentException("EXTENSION_ID");
         val key = category + "/" + id;
-        val entry = new Entry(owner, description, preview, handler);
         if (ENTRIES.putIfAbsent(key, entry) != null) throw new IllegalArgumentException("DUPLICATE_EXTENSION " + key);
         return () -> ENTRIES.computeIfPresent(key, (k, old) -> old == entry ? null : old);
     }
@@ -88,11 +105,29 @@ public class SkillExtensions {
     /** 未注册返回 null。其余返回本次注册的身份检查，供整批校验完成后复核。 */
     public static @Nullable BooleanSupplier validate(@NonNull String category, @NonNull String id, @Nullable String argument,
                                                      @NonNull Set<String> inputs) {
+        return validateArgument(category, id, argument, inputs);
+    }
+
+    public static @Nullable BooleanSupplier validateArgument(@NonNull String category, @NonNull String id, @Nullable Object argument,
+                                                             @NonNull Set<String> inputs) {
         val key = category + "/" + id;
         val entry = ENTRIES.get(key);
         if (entry == null) return null;
-        entry.handler.validate(argument, Set.copyOf(inputs));
+        if (entry.map != null) entry.map.validate(mapArgument(argument), Set.copyOf(inputs));
+        else entry.text.validate(textArgument(argument), Set.copyOf(inputs));
         return () -> ENTRIES.get(key) == entry;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static @NonNull Map<String, Object> mapArgument(@Nullable Object argument) {
+        if (argument == null) return Map.of();
+        if (argument instanceof Map<?, ?> map) return (Map<String, Object>) map;
+        throw new IllegalArgumentException("params.argument 需要 YAML 映射");
+    }
+
+    private static @Nullable String textArgument(@Nullable Object argument) {
+        if (argument == null || argument instanceof String) return (String) argument;
+        throw new IllegalArgumentException("params.argument 需要字符串");
     }
 
     public static @NonNull JsonArray describe() {
@@ -102,6 +137,7 @@ public class SkillExtensions {
             row.addProperty("key", entry.getKey());
             row.addProperty("description", entry.getValue().description);
             row.addProperty("preview", entry.getValue().preview);
+            row.addProperty("argument", entry.getValue().map == null ? "text" : "map");
             list.add(row);
         });
         return list;
@@ -113,8 +149,10 @@ public class SkillExtensions {
         if (entry == null || preview && !entry.preview) {
             throw new UnsupportedOperationException("UNVERIFIED_EXTENSION " + key + " " + node.getSource());
         }
-        val context = new Context(input.deepCopy(), (String) node.getParams().get("argument"), preview);
-        entry.handler.run(context);
+        val argument = node.getParams().get("argument");
+        val context = new Context(input.deepCopy(), entry.map == null ? textArgument(argument) : null, preview);
+        if (entry.map != null) entry.map.run(context, mapArgument(argument));
+        else entry.text.run(context);
         if (ENTRIES.get(key) != entry) throw new IllegalStateException("STALE_EXTENSION " + key);
         val response = context.response;
         response.addProperty("type", response.has("result") ? "value" : "undefined");

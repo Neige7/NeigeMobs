@@ -9,7 +9,7 @@ import styles from './index.module.css';
 const sponsors = [
   ['ki', 2200],
   ['11', 500],
-  ['fake', 138],
+  ['fake', 426],
   ['今夕', 100],
   ['扎啤奶蛙', 100],
   ['云', 100],
